@@ -20,7 +20,7 @@ always exactly 528 bytes.)
 | *(no binding)* | `00 <keyCode> 00 00` | stock/identity |
 | *Fn (keyCode −10)* | `01 00 00 00` | slot 121 — wire-verified |
 | 0 Remap Key | `00 <target> 00 00` | wire-verified (both captures). Value −10 → `01 00 00 00`; Value −20 → `14 00 00 00` |
-| 1 Macro | `10 <keyCode> <slotIdx> 00` | slotIdx = ++field_744, the wire-0x19 macro-bank slot (0..9). **No CRC** — the old notes' "crc" reading was the slot counter. Macro content: see below |
+| 1 Macro | `10 <keyCode> <slotIdx> 00` | slotIdx = ++field_744, the wire-0x19 macro-bank slot (0..9). No CRC exists; this byte is the slot index. Macro content: see below |
 | 2 Key Combination | `13 <mod1> [<mod2>] <key> [00]` | Value = `"<modmask>,<keycode>"`; mask bits 0-7 → mods 0xE0-0xE7 (LCtrl…RGui) |
 | 3 Multimedia | `07 <id'> 00 00` | id′ table below (FUN_0047be90); wire-verified |
 | 4 Mouse Key | `12 <isScroll> <btnOrWheel> 00` | wire-verified |
@@ -33,7 +33,7 @@ always exactly 528 bytes.)
 | 0x14-0x19,0x1b kbd light | `<opType−0x12> <eventId> 00 00` | markers 2,3,4,5,6,8,9 |
 | 0x1a / 0x22 (side variants) | `11 04…` / `11 06…` | Value 0/1 variants |
 | 0x1e-0x21 side light | `<opType−0x14> <eventId> 00 00` | markers 0xA,0xB,0xC,0xD |
-| 0x28 DKS | `17 <storeIdx> 00 00` | storeIdx = ++field_7c0, the wire-0x22 DKS store index (0..39) |
+| 0x28 Senior Keys (DKS/MT/TGL) | `17 <storeIdx> 00 00` | storeIdx = ++field_7c0, the wire-0x22 Senior Keys store index (0..39; notes/19) |
 
 ## Media id table (FUN_0047be90: XML Value → wire byte)
 
@@ -55,9 +55,8 @@ built-in media keycodes use the same markers — keyCode 0x80 → `07 10`
 
 ## The macro content format (wire 0x19) — decoded
 
-Four agents cross-checked the Download pipeline; all claims below are
-asm-verified (the old notes' "0x51a = 1306 bytes of macro text" and
-"macro crc" readings were wrong — see the ledger at the bottom).
+Four agents cross-checked the Download pipeline; the byte facts below
+are asm-verified.
 
 - **Bank**: wire 0x19 = the Macro-data list (app cmd 0x18 remapped by
   the SDK). 10 slots; each slot = 5 packets of 58/58/58/58/24 =
@@ -88,9 +87,9 @@ asm-verified (the old notes' "0x51a = 1306 bytes of macro text" and
 - **No checksum anywhere.** The event list is padded with zeros to
   248 bytes and sent as-is.
 
-## The DKS content format (wire 0x22) — decoded
+## The Senior Keys content format (wire 0x22) — decoded
 
-- **Bank**: wire 0x22 = the SeniorKey/DKS store (app cmd 0x2A
+- **Bank**: wire 0x22 = the Senior Keys/DKS store (app cmd 0x2A
   remapped). 40 slots; each slot = one 64-byte report
   `01 2A <storeIdx> 00 00 32 <mode…>`, payload length 0x32=50
   (meaningful prefix; rest zero). Unused slots zero-filled (the
@@ -98,18 +97,23 @@ asm-verified (the old notes' "0x51a = 1306 bytes of macro text" and
   binding to store slot.
 - **Record model** (from a 416-byte SDK record; mode at +0x104,
   action strings at +0x108/+0x118/+0x128/+0x138):
-  - mode 1: 5 actions, each = 4 timing bytes + a 4-byte action
-    (key `[00][key][00][00]` or mod-mask combo `[13][modA][modB][key]`)
-  - mode 2: 2 actions + a delay byte = field/10
-  - mode 3: 1 action
+  - mode 1 (DKS): 4 actions A–D; payload = `mode`, `Value1..4` (the
+    four trigger points), then for each action a 4-byte action record
+    followed by a 4-byte K routing row (`K1..K4` for events 1–4).
+    Action = key `[00][key][00][00]` or mod-mask combo
+    `[13][modA][modB][key]`.
+  - mode 2 (MT): 2 actions + a delay byte = field/10.
+  - mode 3 (TGL): 1 action.
 - The 0x13 combo tag inside actions matches the keymap combo family.
+- Full behavior model, MT/TGL fields and the live-verified bar rules:
+  notes/19.
 
 ## The upload order (fully decoded)
 
 ```
 for pass in [Default layer (seg 0), FN layer (seg 2)]:   # 2 × 0x18 keymaps
-    per 132 slots: emit entry; macro/DKS-bound keys ALSO send their
-                   bank frames inline (wire 0x19 / 0x22)
+    per 132 slots: emit entry; macro/Senior-Keys-bound keys ALSO send
+                   their bank frames inline (wire 0x19 / 0x22)
     flush keymap packets every 14 entries
 Sleep(400); zero-fill macro slots to 10 (wire 0x19)
 Sleep(400); zero-fill DKS slots to 40 (wire 0x22)
@@ -117,8 +121,8 @@ Sleep(400); zero-fill DKS slots to 40 (wire 0x22)
 
 (The two 0x18 segments are the BASE and FN LAYER keymaps — pass
 sources `/appProfile_Default.xml` and `/appProfile_FN.xml`; a dead
-`/appProfile_Magnetic.xml` branch = seg 1. The old "seg 2 = pristine
-default map" reading in notes/11 was an unedited Fn layer.)
+`/appProfile_Magnetic.xml` branch = seg 1. Seg 2 is the FN layer; it
+looked pristine in the first capture because it was unedited.)
 
 ## Wire-verification status
 
@@ -131,18 +135,20 @@ default map" reading in notes/11 was an unedited Fn layer.)
   under the cursor; `Insert=LeftClick` clicks. Mouse reports ride the
   boot-mouse interface (the probe can't see them — the cursor is the
   test).
-- **Macro/DKS:** binary-verified (above), NOT hardware-tested — a
-  capture with a real macro is the closing step.
+- **Macro:** binary-verified (above); a real-macro hardware capture is
+  tracked in [notes/20](20-todo-unimplemented.md).
+- **Senior Keys (DKS/MT/TGL):** hardware-verified on 2026-11-21 —
+  keymap entry, 0x22 frame, inline order, routing/bar rules, and the
+  MT/TGL branches; see notes/19.
 
-## Corrections ledger (decode pass)
+## Wire facts
 
-- `0x51a` in the compiler = **1306 DWORDs (5224 bytes)**, the
-  by-value SDK per-key record — not "1306 bytes of macro text".
-- The macro entry byte2 = the **0x19 bank slot index** (++field_744),
-  not a checksum. No CRC exists anywhere in the pipeline.
+- `0x51a` in the compiler = **1306 DWORDs (5224 bytes)**, the by-value
+  SDK per-key record.
+- The macro entry byte2 = the **0x19 bank slot index** (++field_744).
+  No CRC exists anywhere in the pipeline.
 - Wire naming (app→wire remap in the SDK): app 0x17 → wire 0x18
   (keymap), app 0x18 → wire **0x19 = Macro-data list**, app 0x2A →
-  wire **0x22 = DKS/SeniorKey**. The old notes/04 label
-  "0x19 = Write SeniorKey (DKS)" is wrong.
+  wire **0x22 = Senior Keys/DKS store**.
 - `Sleep(400)` in the compiler sits before the two clear passes, not
   between keymap packets.

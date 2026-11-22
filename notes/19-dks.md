@@ -8,10 +8,12 @@ schema, defaults). The capture confirmed the keymap entry (`17 00 00 00` at
 W/slot 46), the 0x22 frame layout, the inline order, and decoded the K bytes
 as the **4×4 action→event routing matrix**. Live probes then verified the
 identity routing, tap/hold (2/3) behavior, the same-key no-repeat rule, and
-MT/TGL behavior. The protocol now builds and explains all three modes
+MT/TGL behavior. The protocol builds and explains all three modes
 (DKS/MT/TGL); the **behavior engine** section below records the rules and
-marks the few inferred edges. The web UI labels this section **Advanced**
-(vendor name: Senior Keys).
+confidence labels. Open verification items are tracked in
+[notes/20](20-todo-unimplemented.md). The web UI labels this section
+**Advanced** (vendor name: Senior Keys) and presents the modes as
+**Dynamic Keystroke**, **Mod-Tap**, and **Toggle**.
 
 ## What the vendor app calls it
 
@@ -20,9 +22,9 @@ marks the few inferred edges. The web UI labels this section **Advanced**
 
 | keyType / mode | UI name | model |
 |---|---|---|
-| 1 | **DKS** | 4 actions at 4 press-depth trigger points |
-| 2 | **MT** | hold-vs-click (mod-tap); 2 actions + hold duration |
-| 3 | **TGL** | toggle; 1 action + status |
+| 1 | **Dynamic Keystroke** (DKS) | 4 actions at 4 press-depth trigger points |
+| 2 | **Mod-Tap** (MT) | hold-vs-click; 2 actions + hold duration |
+| 3 | **Toggle** (TGL) | toggle; 1 action + status |
 
 The DKS UI says: "The key can achieve four functions: 1 to 4
 functions can be bound according to four different pressing degrees."
@@ -43,14 +45,12 @@ Matches the standard DKS model (Wooting/ROG):
 Values are **0.1 mm units** (UI display = value/10; the app's slider
 max is 0x24 = 36 = 3.6 mm). A/D are the same physical top point and
 B/C the same bottom point, hence the symmetric defaults. The stroke
-popup we traced (DStrokeConfigView, `FUN_0058c630`) writes
-**Value1 and Value4 together** (the top pair). No writer for
-Value2/Value3 was found in that path — newly created items keep the
-3.6 mm defaults. The earlier UI trace found no bind/clear handler writing
-K1A..K4D for a **new** item (they default to zero), but the stroke-graph
-mouse handlers do edit the K grid, and the SDK XML load supplies real K
-values — a vendor item with nonzero `K1A..K4A` is documented below. The
-"K fields are never written" wording in the first trace was wrong.
+popup (DStrokeConfigView, `FUN_0058c630`) writes **Value1 and Value4
+together** (the top pair); no Value2/Value3 writer exists in that path,
+so newly created items keep the 3.6 mm defaults. New items start with
+zero `K1A..K4D`; the stroke-graph mouse handlers edit the K grid, and
+the SDK XML load supplies real K values — a vendor item with nonzero
+`K1A..K4A` is documented below.
 
 ## What a DKS slot can express
 
@@ -112,11 +112,13 @@ Consequences:
   events; no time field in DKS (MT mode has the only one:
   `ValueTime/10`, default 150 ms).
 - **Live behavior (2026-11-21):** value `1` actions are taps at their
-  crossing (down/up ~1 ms), not holds; the same-key rule downgrades an
-  earlier hold whose action key is reused later; empty events are no-ops;
-  the physical trigger key itself emits nothing. Holds need `2`/`3`
-  routing — see "Behavior engine (autorepeat model)" for the full model
-  and the few inferred edges.
+  crossing (down/up ~1 ms), not holds; a `2` hold with a later `3` stays
+  down through the `3` event and releases at the next event; a same-key
+  action after a `3`-ended bar forces that bar to tap (during a bare
+  2-run the held modifier applies instead); empty events are no-ops; the
+  physical trigger key itself emits nothing. Holds need `2`/`3` routing —
+  see "Behavior engine (autorepeat model)" for the full model and the few
+  inferred edges.
 
 ## The 416-byte SDK item record
 
@@ -278,8 +280,9 @@ DKS attempt) gives the authoritative per-mode shapes:
   encoding. Live (2026-11-21): the hold action is **held and
   OS-repeats** — a second MT item with hold `2,4` (LShift+A) and
   click `2,17` (LShift+N), `ValueTime="620"`, produced repeating
-  uppercase `A` while held and a single `N` tap. MT is the
-  firmware-native mode for a held/repeating combo; DKS actions tap.
+  uppercase `A` while held and a single `N` tap. MT is the timing-based
+  tap/hold mode; DKS reaches the same held/repeating result with a `2`/`3`
+  bar (value `1` actions tap).
 - **TGL item:** `keyCode1="26"` (W), `status="1"`. Live (user):
   tapping W toggles autorepeat on/off.
 - **DKS one-action-per-pole sample:** A=`26` (W) at pole 1,
@@ -287,15 +290,15 @@ DKS attempt) gives the authoritative per-mode shapes:
   pole 4, all routing values `1`. Live output on full travel:
   **`wbxA`**. This confirms rows = actions / columns = poles and that
   a combo alone at a pole applies its modifier correctly. It also
-  confirms all-`1` routing is taps. (The earlier "LShift lost" case
-  used value-`2` holds, not taps; see the multi-action sample below.)
+  confirms all-`1` routing is taps. Value-`2` holds interact differently
+  (see the multi-action sample below).
 - **DKS multi-action sample:** A=`26` (W) routed at **all four
   poles**, C=`5` (B) at pole 2, D=`27` (X) at poles 3+4, B=`2,4`
   (LShift+A) at pole 4, all `1`. Live output per keystroke:
   **`wwbwxwAx`** — exactly the slot-order concatenation (pole 4:
   W, then LShift+A, then X). This confirms multiple actions on one
-  pole all fire as taps; the earlier dropped LShift was specific to
-  value-`2` hold interactions, not a general multi-action limit.
+  pole all fire as taps. Value-`2` hold interactions can drop a
+  modifier; all-`1` taps do not.
 - **Modifiers do not leak between actions:** A=`2,26` (LShift+W) at
   all four poles plus D=`27` (X) at poles 2+3, all `1`, emits
   **`WWxWxW`**. The combo's Shift applies only to its own W tap and
@@ -304,10 +307,11 @@ DKS attempt) gives the authoritative per-mode shapes:
 
 This confirms the routing matrix orientation: **rows = action slots
 (keyCode1..4), columns = poles (events 1..4)**; `1` = tap/active at
-that pole. The live probes add `2` = hold/bar body and `3` = bar end
-(not a hold). The same-key rule is refined in "Behavior engine": a
-later same-key action after a `3`-ended bar forces it to tap, while a
-same-key action during a bare 2-run is shifted by the held modifier.
+that pole. The live probes add `2` = hold/bar body; `3` marks the bar end
+(the hold remains down through that event and releases at the next event).
+The behavior engine section records the same-key rule: a later same-key
+action after a `3`-ended bar forces it to tap, while a same-key action
+during a bare 2-run is shifted by the held modifier.
 
 ## Live behavior (2026-11-21)
 
@@ -318,18 +322,23 @@ keymon shows key-down then key-up ~1 ms later at the event crossing,
 even while the physical key is held at that depth. Consequently the
 OS typematic repeat never engages. This answers test #1 below.
 
-DKS has no per-action repeat parameter in the decoded format. The
-macro bank (0x19) has `repeatNum`, but a key is either a DKS binding or
-a macro binding, not both. The routing values are now decoded: `2`/`3`
-bars hold/repeat, `1` taps, and the behavior engine section (below)
-records the same-key, final-pole, bare-combo, and exclusivity rules.
+DKS has no per-action repeat **flag** in the decoded wire format. The
+builder's `repeat` array is an intent convenience that compiles into the
+K routing cells; the macro bank (0x19) has `repeatNum`, but a key is
+either a DKS binding or a macro binding, not both. The routing values
+are decoded: `2`/`3` bars hold/repeat, `1` taps, and the behavior engine
+section (below) records the same-key, final-pole, bare-combo, and
+exclusivity rules.
 
-Two-stage hold chains are **not possible** in DKS: a fresh W action
-at a later pole (needed to restart host typematic repeat after a
-modifier change) makes the earlier W actions tap, so at most one pole
-can repeat per configuration. Full release and a new keystroke work
-normally. The vendor modes split the behaviors: MT is tap-vs-hold
-(`2,26` hold / `26` click), TGL with `status=1` toggles autorepeat.
+**Different-key holds can chain.** A fresh `2` at a later event releases
+the previous hold and becomes the new repeat target (live: one action per
+pole, routing `2` → host-repeating `w... b... x...`). The constrained
+case is the **same key**: a `3`-ended bar followed by the same key after
+the bar end is downgraded to a tap, so the same key cannot be restarted at
+a later event; a same-key action during a bare 2-run is instead shifted by
+the held modifier. Full release and a new keystroke work normally. MT is
+the timing-based tap-vs-hold mode (`2,26` hold / `26` click); TGL with
+`status=1` toggles autorepeat.
 
 **Different keys per pole do repeat.** Live (2026-11-21), with
 one action per pole and routing `2`: A=W pole 1, C=B pole 2, D=X
@@ -347,10 +356,12 @@ one is dropped. Two separate value-`2` actions `LShift` + `E` at
 pole 2 produced only repeating lowercase `e` (LShift lost); a
 value-`2` `LShift+E` combo plus a value-`2` `E` hold produced only
 `e` as well. Multiple value-`1` actions on a pole all fire (see the
-`wwbwxwAx` sample), but a value-`2` combo **with no `3` end** fires
-nothing. A `[2,3]` combo bar can hold/repeat and keep its modifier down
-(later probes, below), so a held Shift+key **is** expressible in DKS;
-MT remains the timing-based tap/hold mode.
+`wwbwxwAx` sample). A value-`2` combo is dead only when it **starts at
+event 2 or later** with no preceding 2/3 and no later `3`; a combo that
+starts at event 1 holds/repeats (bare 2-run or `[2,3]` bar). A `[2,3]`
+combo bar can hold/repeat and keep its modifier down (later probes,
+below), so a held Shift+key **is** expressible in DKS; MT remains the
+timing-based tap/hold mode.
 
 **Combos with value 2.** A combo `2` that **starts at event 2** with no
 prior 2/3 and no later `3` produces **no event** (raw probe: `LShift+E`
@@ -370,7 +381,8 @@ and `3` at the moving end.
 **Bar behavior follows the same-key rule.** Live:
 - Bar `[2,3]` on `2,27` (LShift+X) at poles 1–2 **plus a single W
   at pole 3**: X is not repeated later, so the bar holds/repeats
-  uppercase X; the pole-3 W repeats lowercase `w`.
+  uppercase X at both events 1 and 2 (the `3` releases at the next
+  event); the pole-3 W repeats lowercase `w`.
 - The same X bar **plus a single X at pole 3**: the later X action
   forces the earlier X bar to tap (`X X`, no uppercase repeat);
   the pole-3 X holds/repeats lowercase `x`. The physical DKS
@@ -381,12 +393,14 @@ and `3` at the moving end.
   lowercase `w`.
 - A single-key bar holds/repeats (a bar on `27` X alone repeats
   `x`).
-- A bare value-`2` combo with no `3` end fires nothing.
+- A value-`2` combo that starts at event 2+ with no preceding 2/3 and
+  no later `3` produces nothing; a combo that starts at event 1 is a
+  valid bare hold.
 
-So combo bars *can* hold/repeat unless a later action uses the same
-key. MT remains the mode for time-based tap/hold. (Earlier note: the
-trigger-key explanation was wrong — the same-key rule explains the
-W-vs-X samples.)
+So combo bars *can* hold/repeat; a `3`-ended bar is downgraded only when
+a later action reuses its key **after the bar end**, while a same-key
+action during a bare 2-run is shifted by the held modifier. MT remains
+the mode for time-based tap/hold.
 
 ## Behavior engine (autorepeat model, 2026-11-21)
 
@@ -450,8 +464,8 @@ Confidence labels: **verified** = observed on the board in the probes above;
    (verified). A **`3`-ended bar** releases at the start of the next event,
    before that event's actions, so its modifier does **not** carry into
    them (vendor: event 3's M repeats lowercase `m` after the `[2,3]`
-   LShift+X bar). A `[2,3]` combo bar can hold/repeat (the later probes
-   supersede the earlier "holds the modifier and taps the key" wording).
+   LShift+X bar). A `[2,3]` combo bar holds/repeats with its modifier
+   down for the bar's interval.
 10. The physical trigger key itself emits nothing; only the routed actions
     do.
 11. The intent compiler (`compileDksRouting`) uses an identity base and
@@ -526,11 +540,10 @@ K3C=1; keyCode4="4" K4D=1`, Values `15/36/36/15`.
   release → **A tap**.
 - All routing cells are `1`: every action is a tap, no holds, no
   autorepeat. Firmware-confirmed by the user (2026-11-21). The engine
-  fixture "vendor XML tap variant" pins it; this also confirms that a
-  standalone `1` at event 2 can fire (our earlier intent-compiled probe
-  that missed event 2 was a different/transient state, not a rule).
+  fixture "vendor XML tap variant" pins it; a standalone `1` at event 2
+  fires.
 
-### Hold variant (vendor-described, timing refined by firmware)
+### Hold variant (firmware-confirmed)
 
 `keyCode1="2,27" K1A=2 K2A=3; keyCode4="4" K3D=2`; B/C empty.
 
@@ -551,13 +564,12 @@ keyCode4="4" K4D=1`; Values `15/36/36/15`.
 - Event 2: LShift+X **still** holds/repeats; the `K2A=3` bar end is not a
   release at its own event.
 - Event 3: the LShift+X hold releases at the start of the event; the M
-  hold starts with no Shift, so it repeats lowercase (`m...`). This is the
-  new evidence that a `3` releases at the **next** event, before that
-  event's actions.
+  hold starts with no Shift, so it repeats lowercase (`m...`). A `3`
+  therefore releases at the **next** event, before that event's actions.
 - Event 4: the same-row `K4C=1` releases the M hold (no extra `m`); the D
   action taps `a`.
 - Engine: `LShift+X↻ | LShift+X↻ | M↻ | A`, typed
-  `LShift+X↻ | LShift+X↻ | M↻ | a`; holds A 1→3, C 3→4; no warnings.
+  `LShift+X↻ | LShift+X↻ | m↻ | a`; holds A 1→3, C 3→4; no warnings.
   Firmware confirmed by the user (2026-11-21).
 - This variant also exposed the compiler exception: the stage-3 M hold
   with the stage-4 A action compiles to `[0,0,2,1]`, not a
@@ -580,10 +592,9 @@ K3C=1; keyCode4="4" K4D=1`. Values `15/36/36/15`.
 - Engine: `LShift+X↻ | X | X | A` (typed `LShift+X↻ | X | x | a`),
   hold A 1→2 `possible`, `HELD_MODIFIER_RELEASE` warning; no
   `SAME_KEY_REUSED`.
-- The earlier same-key probe used a bar with an explicit `3` end
-  (`K2A=3`) and a later X at event 3; that one **is** downgraded to a
-  tap. The downgrade applies after a `3`-ended bar, not to a same-key
-  action during a bare 2-run.
+- A `3`-ended bar with the same key at the following event **is**
+  downgraded to a tap; the downgrade applies after the bar end, not to a
+  same-key action during a bare 2-run.
 
 ### 2,2 bar + M variant (firmware-confirmed: `X...Mma`)
 
@@ -609,7 +620,7 @@ K4D=1`.
 - Event 3: the bare 2-run's last `2`; the X repeat stops.
 - Event 4: A tap (lowercase `a`; the X hold has released).
 - Engine: `LShift+X | LShift+X X↻ | — | A` (typed
-  `LShift+X | LShift+X X↻ | — | a`); holds A no (1→1), C 2→3;
+  `LShift+X | LShift+X x↻ | — | a`); holds A no (1→1), C 2→3;
   `NEXT_EVENT_TAP` warning.
 - Confirms the **2-followed-by-1 tap** rule and the bare-run
   end-at-last-2 rule.
@@ -627,16 +638,16 @@ K4D=1`.
 - Event 4: the same-row `1` is the hold's **release** cell; it does not
   emit an extra X tap. The A action still taps (`a`).
 - Engine: `LShift+X | LShift+X | X↻ | A` (typed
-  `LShift+X | LShift+X | X↻ | a`); holds A no (1→1), C 3→4;
+  `LShift+X | LShift+X | x↻ | a`); holds A no (1→1), C 3→4;
   `NEXT_EVENT_TAP` warning.
 - Confirms the **final-1 release** rule: a `1` at event 4 in the same row
   as an active hold ends it instead of tapping.
 
-### Dead combo start at event 2 (raw probe)
+### Dead combo start at event 2 (verified)
 
 A combo `2` that **starts at event 2 or later** with no preceding 2/3
-and no later `3` produces nothing (the earlier raw probe: `LShift+E` at
-event 2, K2=2 only → nothing). The engine warns `BARE_COMBO_HOLD` once
+and no later `3` produces nothing (raw probe: `LShift+E` at event 2,
+K2=2 only → nothing). The engine warns `BARE_COMBO_HOLD` once
 at the start and suppresses the continuation cells. A combo bar that
 starts at event 1 is valid (the two variants above).
 
@@ -671,37 +682,27 @@ D=`[0,0,0,1]` (event N runs action N).
 This is the canonical DKS example (Wooting's own DKS doc uses exactly
 light-press W / bottom-out Shift+W). It is a sensible goal.
 
-## Hardware verification status (2026-11-21)
+## Verification status (2026-11-21)
 
-The keymap entry, frame layout, inline order, and routing-matrix meaning are
-vendor-confirmed; the canonical identity routing and the `2`/`3` hold rules
-are live-verified above. The behavior engine encodes those rules and marks
-the remaining inferred edges.
+Vendor-confirmed: the keymap entry, the 0x22 frame layout, the inline
+upload order, the 4×4 routing-matrix meaning, the DKS/MT/TGL payload
+shapes, and the MT/TGL wire behavior.
 
-1. **Is A held?** Verified: value `1` actions tap (~1 ms down/up), even
-   while the physical key stays at that depth; OS repeat does not engage.
-2. **A→B transition:** Verified for the identity config: both are taps;
-   there is no held-key replace edge to observe with all-tap routing.
-3. **B→C:** Verified for the identity config: `W` taps at the release
-   crossing.
-4. **D empty:** The canonical full-travel sequence ends with everything up;
-   the isolated empty-D release is still marked inferred.
-5. **Routing:** Verified: the identity matrix works; a non-diagonal vendor
-   matrix behaves as its rows/columns say. `m68ctl dks explain --payload`
-   reports any raw matrix.
-6. **Order:** Verified: the vendor capture and our upload put each used
-   0x22 slot inline before the keymap packet carrying its `17` entry.
-7. **Replace semantics with distinct keys:** Verified in the live samples:
-   different-key step sequences and holds fire in slot order. The
-   same-key rule is now precise: a `3`-ended bar is downgraded by a later
-   same-key action, a bare 2-run bar is not (vendor `LShift+X | LShift+X |
-   x | a`), and a same-key action during a bar is shifted by the held
-   modifier.
+Live-verified on the board:
+- value `1` taps (~1 ms down/up); OS repeat does not engage;
+- `2`/`3` holds repeat; a `3` releases at the next event (the `3` event
+  itself still repeats); a final-event `1` releases a hold;
+- a `2` followed by a `1` at the next non-final event taps;
+- same-key downgrade after a `3`-ended bar; same-key shift during a bare
+  2-run; a bare 2-run ends at its last `2`;
+- hold exclusivity and chained different-key holds;
+- MT short/long branches (620 ms sample); TGL toggle on/off;
+- the identity and vendor routing matrices, slot order, and inline 0x22
+  order.
 
-Still open / inferred (the engine labels these): a bar ending at event 4
-(`3` at full release), an isolated empty-event release, same-key actions
-at a `3`-ended bar's end event, the exact MT `>=` vs `>` boundary, and the
-TGL status semantics (status is not in the 0x22 payload).
+The engine labels the remaining edges `inferred`; open verification
+items and unimplemented work are tracked in
+[notes/20](20-todo-unimplemented.md).
 
 ## Recon artifacts (for the next agent)
 
@@ -721,20 +722,18 @@ TGL status semantics (status is not in the 0x22 payload).
   (`DStrokeConfigView`; edits Value1+Value4), `FUN_0058a790`
   (explain dialog), `FUN_00573d40`/`FUN_005752a0`/`FUN_00577ec0`
   (action-slot bind/clear/combo handlers).
-- **K-field proof (superseded):** `tools/FindDisp.java` — scans
-  memory-operand displacements; only `FUN_0058c630` touches the item
-  record's Value1/Value4, and none of the UI bind/clear handlers write
-  K1A..K4D. That is still true — but the K values arrive via the SDK's
-  XML load (`SelectAllInfoItem`), and a real DKS capture shows nonzero
-  K bytes. Absence of UI writes is not absence of K data.
+- **K-field proof:** `tools/FindDisp.java` — scans memory-operand
+  displacements; only `FUN_0058c630` touches the item record's
+  Value1/Value4, and the UI bind/clear handlers do not write K1A..K4D.
+  K values are written by the stroke-graph handlers and supplied by the
+  SDK XML load (`SelectAllInfoItem`); a real DKS capture shows nonzero
+  K bytes.
 - **Ghidra project:** `ghidra-work/m68.rep`, headless project name
   `m68` (see memory `m68-ghidra-workflow`).
-- **State:** binary-verified + vendor WinDbg Download capture
-  (2026-11-21). Live: canonical identity routing, `2`/`3` holds, the
-  same-key no-repeat rule, and MT/TGL behavior are verified; the behavior
-  engine section labels the remaining inferred edges. The first live
-  upload's zero-K frame left W dead, which is why the identity base
-  matters.
+- **State:** binary-verified, vendor WinDbg Download capture, and live
+  verification (2026-11-21) of the rules listed under "Verification
+  status". A zero-K routing matrix routes nothing (a live zero-K frame
+  leaves the key dead), so the identity base is the default.
 
 ## Implementation (CLI + web, 2026-11-21)
 
@@ -782,30 +781,13 @@ TGL status semantics (status is not in the 0x22 payload).
   parse/round-trip) plus `test/upload.test.js` (inline vs after frame
   order, 40 bank frames, canonical 64-byte frame, pre-write validation).
 
-## Live verification session (2026-11-21, board attached)
+## Live verification (2026-11-21, board attached)
 
-Board attached to the Ubuntu VM (`0416:7372`,
-`/dev/input/event12-15`). Profile 1 was cleared and the canonical identity
-binding uploaded:
+The board was attached to the Ubuntu VM (`0416:7372`,
+`/dev/input/event12-15`). The canonical identity binding and the
+DKS/MT/TGL variants were exercised; their confirmed outputs are recorded
+in "Vendor XML variants" and "Verification status" above.
 
-```
-m68ctl dks set W --a W --b LShift+W --c W --d - --profile 1 --upload
-```
-
-The behavior engine predicts all taps: `W` / `LShift+W` / `W`, nothing at
-full release, no autorepeat. The keymon capture is pending user input.
-
-Remaining live checks for this session:
-
-1. Canonical identity: confirm the taps and no repeat.
-2. `--a W --repeat a --c A`: W held/repeats from light press until bottom
-   out, then A taps at release halfway.
-3. `--a W --repeat a --c W`: same-key downgrade — W taps at light press and
-   again at release halfway; no repeat.
-4. MT `--mode mt --hold LShift+W --click W --time 150`: short tap → W;
-   hold past 150 ms → held/repeating `LShift+W`, click does not fire.
-5. TGL `--mode tgl --action W`: each tap toggles W held/repeating on/off.
-
-After the session, restore profile 0's saved state with
-`m68ctl keymap upload --profile 0` (the VM store backup is
-`~/.m68/profiles.json.pre-advanced-test`).
+Profile 0's saved state can be restored with
+`m68ctl keymap upload --profile 0`; the VM store backup from before the
+session is `~/.m68/profiles.json.pre-advanced-test`.

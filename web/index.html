@@ -389,7 +389,7 @@
   .dir {
     appearance: none; cursor: pointer; font: 500 0.68rem var(--font-body);
     background: var(--bg-3); color: var(--fg); border: 1px solid var(--frame);
-    border-radius: 6px; padding: 3px 7px;
+    border-radius: 6px; padding: 3px 7px; white-space: nowrap;
   }
   .dir.sel { background: color-mix(in srgb, var(--accent) 16%, var(--bg-3)); border-color: var(--accent); }
   .toggle {
@@ -582,9 +582,9 @@
           <div class="row">
             <label>Mode</label>
             <div class="dirs" id="advanced-modes">
-              <button type="button" class="dir sel" data-advanced-mode="1">DKS</button>
-              <button type="button" class="dir" data-advanced-mode="2">MT</button>
-              <button type="button" class="dir" data-advanced-mode="3">TGL</button>
+              <button type="button" class="dir sel" data-advanced-mode="1">Dynamic Keystroke</button>
+              <button type="button" class="dir" data-advanced-mode="2">Mod-Tap</button>
+              <button type="button" class="dir" data-advanced-mode="3">Toggle</button>
             </div>
           </div>
           <div class="row">
@@ -877,6 +877,7 @@ function effAction(store, slot) {
 // build step, so this copy is kept deliberately close to the protocol
 // module; the Node tests are the source of truth.
 const ADVANCED_MODE = { DKS: 1, MT: 2, TGL: 3 };
+const ADVANCED_MODE_LABEL = { 1: "Dynamic Keystroke", 2: "Mod-Tap", 3: "Toggle" };
 const ADVANCED_DEFAULT_STROKES = [15, 36, 36, 15];
 const ADVANCED_SLOT_BYTES = 50;
 const ADVANCED_POLE_NAMES = ["light press", "bottom out", "release halfway", "full release"];
@@ -1538,11 +1539,11 @@ function advancedCompileProfile(profile = {}) {
 function advancedOneLine(binding) {
   if (advancedIsEmpty(binding)) return "(empty)";
   const mode = binding.mode ?? 1;
-  if (mode === 2) return `MT hold=${advancedActionLabel(binding.hold)} click=${advancedActionLabel(binding.click)} ${binding.valueTimeMs ?? 150}ms`;
-  if (mode === 3) return `TGL ${advancedActionLabel(binding.action)}`;
+  if (mode === 2) return `${advancedModeName(2)} hold=${advancedActionLabel(binding.hold)} click=${advancedActionLabel(binding.click)} ${binding.valueTimeMs ?? 150}ms`;
+  if (mode === 3) return `${advancedModeName(3)} ${advancedActionLabel(binding.action)}`;
   const a = [0, 1, 2, 3].map((i) => advancedActionLabel(binding.actions?.[i] ?? null));
   const holds = (binding.repeat ?? []).map((v, i) => v ? "ABCD"[i] : null).filter(Boolean);
-  return `DKS A=${a[0]} B=${a[1]} C=${a[2]} D=${a[3]}${holds.length ? ` holds=${holds.join(",")}` : ""}`;
+  return `${advancedModeName(1)} A=${a[0]} B=${a[1]} C=${a[2]} D=${a[3]}${holds.length ? ` holds=${holds.join(",")}` : ""}`;
 }
 
 // ---- key sets from the app's profile XML (Profile2) ----
@@ -2695,7 +2696,7 @@ function remapRefresh() {
 
 // ---- Advanced (Senior Keys) UI ----
 function advancedModeName(mode) {
-  return mode === 1 ? "DKS" : mode === 2 ? "MT" : mode === 3 ? "TGL" : `mode ${mode}`;
+  return ADVANCED_MODE_LABEL[mode] ?? `mode ${mode}`;
 }
 function advancedNote(msg, kind) {
   const n = $("advanced-note");
@@ -2818,7 +2819,11 @@ function advancedSetMode(mode) {
   ADVANCED.target = null;
   ADVANCED.pickerOpen = false;
   advancedRefresh();
-  advancedNote(`${advancedSlotLabel(ADVANCED.slot)} mode: ${advancedModeName(mode)}`);
+  advancedNote(
+    ADVANCED.slot != null
+      ? `${advancedSlotLabel(ADVANCED.slot)} mode: ${advancedModeName(mode)}`
+      : `Mode: ${advancedModeName(mode)} — click a key on the board to bind it`
+  );
 }
 function advancedCapClick(slot) {
   if (RM.busy || !connected) return;
@@ -2829,7 +2834,7 @@ function advancedCapClick(slot) {
   ADVANCED.slot = slot;
   const store = rmLoad();
   const b = store.profiles[store.current].dks[slot];
-  ADVANCED.mode = b?.mode ?? 1;
+  ADVANCED.mode = b?.mode ?? ADVANCED.mode;
   ADVANCED.draft = null;
   ADVANCED.target = null;
   ADVANCED.pickerOpen = false;
@@ -2903,16 +2908,16 @@ function advancedAssignAction(target, action) {
   if (target.startsWith("stage")) {
     const i = Number(target.slice(5));
     binding.actions[i] = action;
-    label = `DKS ${"ABCD"[i]}`;
+    label = `${advancedModeName(1)} ${"ABCD"[i]}`;
   } else if (target === "hold") {
     binding.hold = action;
-    label = "MT hold";
+    label = `${advancedModeName(2)} hold`;
   } else if (target === "click") {
     binding.click = action;
-    label = "MT click";
+    label = `${advancedModeName(2)} click`;
   } else {
     binding.action = action;
-    label = "TGL action";
+    label = `${advancedModeName(3)} action`;
   }
   ADVANCED.pickerOpen = false;
   ADVANCED.target = null;
@@ -3020,7 +3025,7 @@ function advancedRenderForm() {
         return;
       }
       binding.valueTimeMs = n;
-      advancedPersist(binding, `MT hold time ${n} ms (wire ${Math.floor(n / 10)})`);
+      advancedPersist(binding, `${advancedModeName(2)} hold time ${n} ms (wire ${Math.floor(n / 10)})`);
     };
     const note = document.createElement("span");
     note.className = "meta";
@@ -3050,9 +3055,10 @@ function advancedRenderPicker(binding) {
   box.hidden = false;
   box.innerHTML = "";
   const which = ADVANCED.target.startsWith("stage")
-    ? `DKS ${"ABCD"[Number(ADVANCED.target.slice(5))]}`
-    : ADVANCED.target === "hold" ? "MT hold"
-    : ADVANCED.target === "click" ? "MT click" : "TGL action";
+    ? `${advancedModeName(1)} ${"ABCD"[Number(ADVANCED.target.slice(5))]}`
+    : ADVANCED.target === "hold" ? `${advancedModeName(2)} hold`
+    : ADVANCED.target === "click" ? `${advancedModeName(2)} click`
+    : `${advancedModeName(3)} action`;
   const head = document.createElement("div");
   head.className = "grp";
   head.textContent = `Set ${which} — one key + up to 2 modifiers`;

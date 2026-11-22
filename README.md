@@ -29,13 +29,14 @@ WebHID:
   profile whose light matches the keyboard; if none matches it uses
   Profile 1 and says so, so a dump can't silently clobber another
   profile.
-- **Advanced keys** — DKS, MT and TGL (the vendor's "Senior Keys"),
-  edited per key with a live behavior preview. The preview comes from
-  the same engine as the upload: it shows which actions fire at each
-  depth, whether each is a tap (no autorepeat) or a held/repeating
-  key, and why a requested hold becomes a tap (same-key reuse, no
-  interval, final event, etc.). Uploads include the 0x22 store inline
-  with the keymap, matching the vendor compiler.
+- **Advanced keys** — Dynamic Keystroke, Mod-Tap and Toggle (DKS/MT/TGL;
+  the vendor's "Senior Keys"), edited per key with a live behavior
+  preview. The preview comes from the same engine as the upload: it
+  shows which actions fire at each depth, whether each is a tap (no
+  autorepeat) or a held/repeating key, and why a requested hold becomes
+  a tap (same-key reuse after a 3-ended bar, no interval at stages 1–2,
+  final event, etc.). Uploads include the 0x22 store inline with the
+  keymap, matching the vendor compiler.
 - **Press-driven effects actually react to typing** — Reactive, Ripple,
   Cross, Fireworks, Speed Respond light up from keypresses on the page
   itself
@@ -96,18 +97,19 @@ Targets: any key name (`PageUp`, `PrtSc`…), `Play/Pause`, `Mute`,
 RightClick/MiddleClick` — full operateType encodings in notes/14.
 
 **Senior Keys — DKS / MT / TGL** — one physical key, three binding modes
-(notes/19). Each action is one key plus 0–2 modifiers (`LShift+W`); two
+(notes/19). The web UI labels them **Dynamic Keystroke**, **Mod-Tap** and
+**Toggle**. Each action is one key plus 0–2 modifiers (`LShift+W`); two
 normal keys (W+A) are not representable:
 
 ```
-# DKS: four depth events; --repeat makes a stage hold/repeat
+# Dynamic Keystroke (DKS): four depth events; --repeat holds a stage
 ./tools/vm-run.sh dks set W --a W --b LShift+W --c W --d - --profile 0 --upload
 ./tools/vm-run.sh dks set W --a W --repeat a --c A --profile 0 --upload
 
-# MT: click vs hold (mod-tap), hold time in ms
+# Mod-Tap (MT): click vs hold, hold time in ms
 ./tools/vm-run.sh dks set W --mode mt --hold LShift+W --click W --time 150 --profile 0 --upload
 
-# TGL: each tap toggles the action on/off
+# Toggle (TGL): each tap toggles the action on/off
 ./tools/vm-run.sh dks set W --mode tgl --action W --profile 0 --upload
 
 # Explain exactly what the OS will see (tap vs hold/repeat) — no device
@@ -121,11 +123,16 @@ normal keys (W+A) are not representable:
 
 `--v1..--v4` set the DKS press/release trigger points (0.1 mm units;
 defaults 15/36/36/15 = 1.5/3.6/3.6/1.5 mm). The engine reports the
-autorepeat rules: value 1 taps, 2/3 bars hold/repeat unless a later action
-reuses the same key, the hold has no interval, or it starts on the final
-event. The web app's **Advanced** tab runs the same engine live. `keymap
-upload` includes the profile's Senior Key store; the 0x22 frames are sent
-inline with the keymap, matching the vendor compiler (notes/19).
+autorepeat rules: value 1 taps; 2/3 bars hold/repeat; a `3` keeps the
+hold down through its event and releases at the next event (so that
+event's action is unshifted). A requested hold becomes a tap when the
+next action is adjacent at stages 1–2, when it starts on the final event,
+or when a later action reuses its key after a `3`-ended bar. A stage-3
+hold with a stage-4 action compiles to a final-1 release. The web app's
+**Advanced** tab runs the same engine live. `keymap upload` includes the
+profile's Senior Key store; the 0x22 frames are sent inline with the
+keymap, matching the vendor compiler (notes/19). Open verification items
+are tracked in notes/20.
 
 To watch what the OS receives while testing, run this in a second
 terminal (needs sudo in the VM):
@@ -215,7 +222,8 @@ Full method, disassembly, and caveats: **notes/18**.
 - [16 — Polling/report rate (0x21 sub 9)](notes/16-polling-rate.md)
 - [17 — HE tuning: sensitivity + debounce](notes/17-he-tuning.md)
 - [18 — Win32 target & WinDbg capture method](notes/18-win32-windbg-capture.md)
-- [19 — DKS (Senior Keys): decoded model + wire format](notes/19-dks.md)
+- [19 — Senior Keys (DKS/MT/TGL): model, wire format, behavior engine](notes/19-dks.md)
+- [20 — TODO / unimplemented](notes/20-todo-unimplemented.md)
 
 ## Software
 

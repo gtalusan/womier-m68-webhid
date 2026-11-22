@@ -42,15 +42,20 @@ enable Pages on the repo).
   apply to all keys. The all-keys path reads every key once, groups by
   Quick Trigger pair, and preserves each key’s QT values. Board-side
   setting; the profile store does not hold it.
-- **Advanced keys (DKS / MT / TGL)** via Keys → Advanced: bind one
-  physical key to four DKS depth actions, an MT hold/click pair with a
-  hold time, or a TGL toggle. Each action is one key plus up to two
-  modifiers. The panel runs the behavior engine live and shows exactly
-  what the OS will receive — which actions tap (no autorepeat), which
-  stay held (repeat possible), and why a requested hold becomes a tap
-  (same-key reuse, no interval, final event, bare combo hold, or two
-  holds on one event). The upload includes the 0x22 Senior Key store
-  inline with the keymap, matching the vendor Download compiler.
+- **Advanced keys** via Keys → Advanced: **Dynamic Keystroke** (DKS),
+  **Mod-Tap** (MT), and **Toggle** (TGL). Bind one physical key to four
+  DKS depth actions, an MT hold/click pair with a hold time, or a TGL
+  toggle. Each action is one key plus up to two modifiers. The panel runs
+  the behavior engine live and shows exactly what the OS will receive —
+  which actions tap (no autorepeat), which stay held (repeat possible),
+  and why a requested hold becomes a tap (same-key reuse after a
+  3-ended bar, no interval at stages 1–2, final event, bare combo hold,
+  or two holds on one event). A `3` releases at the next event, and
+  unshifted repeats are previewed in lowercase. The upload includes the
+  0x22 Senior Key store inline with the keymap, matching the vendor
+  Download compiler. The model is in
+  [notes/19](../notes/19-dks.md); open items are in
+  [notes/20](../notes/20-todo-unimplemented.md).
 - **Connect-time profile matching** — on the first register readback the
   app selects the first stored profile whose light matches the keyboard.
   If none matches, it selects Profile 1, writes the dump there, and

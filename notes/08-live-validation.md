@@ -57,8 +57,8 @@ The vendor app behaves the same way — its custom patterns are not
 persisted either (WinDbg captures of checkbox flips and profile
 switches contain zero 0x18/0x09 writes).
 
-## Still open (not needed for lighting config)
+## Open items
 
-- Sleep-time (0x14) unit semantics; HE sensitivity value scales; the
-  22 custom-layout flags (0x0E); the 0x0A list's extra id 0x11
-  (renders dark; uncharacterized).
+Sleep-time (0x14) unit semantics, HE sensitivity value scales, the 22
+custom-layout flags (0x0E), and the 0x0A list's extra dark id 0x11 are
+tracked in [notes/20](20-todo-unimplemented.md).

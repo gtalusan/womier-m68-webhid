@@ -1,8 +1,9 @@
 # 15 — Macros: how they work + implementation plan
 
 Status: DECODED — the macro/DKS content formats and the
-full Download pipeline are asm-verified (notes/14). Remaining:
-wire-validation with a real macro, then the CLI/webapp compilers.
+full Download pipeline are asm-verified (notes/14). DKS/MT/TGL are
+implemented and hardware-verified (notes/19). The macro path's remaining
+wire-validation and CLI/webapp compilers are tracked in notes/20.
 
 ## The decoded model (notes/14 has the byte-level spec)
 
@@ -20,7 +21,8 @@ wire-validation with a real macro, then the CLI/webapp compilers.
   no movement, no text).
 - **DKS (wire 0x22)**: separate feature — 40 store slots, one
   50-byte report each (`17 <storeIdx> 00 00` entry), modes with
-  key/combo actions + a /10 delay field.
+  key/combo actions + a /10 delay field. Fully decoded, implemented and
+  hardware-verified in notes/19 (DKS/MT/TGL).
 
 ## Capability answers (decoded, from the app's own model)
 
@@ -33,18 +35,12 @@ wire-validation with a real macro, then the CLI/webapp compilers.
 - **Combos inside macros**: as separate down/up steps (no per-step
   modifier mask).
 
-## Implementation plan
+## Implementation status
 
-1. **Wire validation (one capture)**: record a macro in the app's
-   macro editor (SDK exports prove it exists), Download under WinDbg,
-   diff against the decoded format. Also settles the delay units (ms vs
-   10ms) by comparing recorded values to emitted bytes.
-2. **CLI**: macro DSL (steps + delays + repeat) compiling to the
-   248-byte content + slot allocator; extend `keymap upload` to
-   include the macro bank (10 slots, zero-filled) and DKS bank
-   (40 × 50B zero) exactly as the app does.
-3. **Webapp**: mini step editor (down/up/mouse steps, delays,
-   repeat) + the extended upload with progress.
+The macro content format is decoded. Remaining work — a real-macro wire
+capture (which also settles the delay units), the CLI macro DSL, and the
+web step editor — is tracked in
+[notes/20](20-todo-unimplemented.md).
 
 ## Risks
 

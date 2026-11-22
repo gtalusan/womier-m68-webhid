@@ -102,17 +102,12 @@ Results:
 - Per-key writes do not change the global sub-4 value (queried 40
   before and after).
 
-### TODO
+### Open items
 
-1. Test persistence of per-key sensitivity across a replug (set a
-   distinguishable value, replug, query, reset).
-2. Decode quick-trigger-only (`selMode=12`) and both (`selMode=13`).
-3. All-keys grouped apply is implemented in the web UI; re-check the
-   multi-QT grouping path on hardware. Phase 2: multi-key selection
-   (arbitrary subset).
-4. Sub 4 is used as the reset-default anchor
-   (`default = (value+1)/2` → 20 for 40); its exact semantics (global
-   default vs range anchor) are still not fully proven.
+Per-key persistence across replug, quick-trigger-only (`selMode=12`) and
+both (`selMode=13`) decoding, the multi-QT grouping hardware re-check,
+multi-key selection, and the exact sub-4 reset-anchor semantics are
+tracked in [notes/20](20-todo-unimplemented.md).
 
 ## Web UI — Phase 1
 

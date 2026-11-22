@@ -29,8 +29,8 @@ entry encodings).)
 | Light config query | `01 07 01 00…` → 12-byte register | ✅ |
 | Mode list | `01 0a 00…` → 15 ids + `a5 5a 04 04` | ✅ |
 | Other queries | 0x08 (side cfg), 0x21×3 (HE params: sensitivity 4, rate 9, anti-shake 10 — notes/16), 0x02 (side modes), 0x0e (layout), 0x14 (sleep) | ✅ device answered |
-| Sync-ish 0x17 | `01 17 00 00 00 01 01` — sent at session start and re-sent every ~150 chunks | ⚠️ observed in transcripts; its effect was never isolated |
-| Keepalive 0x01 | `01 01 00 00 00 01` — every ~59 chunks | ⚠️ observed; device ACKs with echo 0x01; purpose unverified |
+| Sync-ish 0x17 | `01 17 00 00 00 01 01` — sent at session start and re-sent every ~150 chunks | ⚠️ observed in transcripts; effect not isolated (notes/20) |
+| Keepalive 0x01 | `01 01 00 00 00 01` — every ~59 chunks | ⚠️ observed; device ACKs with echo 0x01; purpose open (notes/20) |
 | Stream 0x0F | `01 0f <group> 00 <chunk> <len> <data…>` — kbd group 0: 8 chunks (7×54B + 18B); side group 1: 54B + 45B; RGB data; one chunk per second | ✅ board renders it LIVE while streaming; reverts to committed state on clean stop |
 
 ## The commit — the one command that matters (verified end-to-end)

@@ -1,7 +1,7 @@
 # 12 — Keymap CLI: feasibility plan (profile-aware m68ctl)
 
-Status: IMPLEMENTED — CLI + web UI land; P2 closed, P0/P1
-still open. Wire spec for the keymap upload is wire-validated
+Status: IMPLEMENTED — CLI + web UI land; P2 closed. P0/P1 are tracked
+in notes/20. Wire spec for the keymap upload is wire-validated
 (the keymap captures — see notes/11 STATUS).
 
 **Implementation log (live-verified):**
@@ -68,13 +68,13 @@ entire Download sequence is byte-known:
 ```
 0x18 seg[2]=0  active keymap   132 × 4B entries, 14/packet, 10 pkts (last 6)
 0x18 seg[2]=2  pristine default map   (byte-identical in both captures)
-0x19           SeniorKey/DKS banks   10 × 256 B, all-zero when unused
-0x22           unnamed bank          40 × 50 B = 2000 B, all-zero
+0x19           Macro-data list       10 × 256 B, all-zero when unused
+0x22           Senior Keys store    40 × 50 B, all-zero when unused
 ```
 
-(0x19 = the SDK's "Write SeniorKey (DKS)" command, app 0x18 → wire
-0x19, notes/04. 0x22 = app 0x2A → wire 0x22, role unknown — replay
-zeros.)
+(0x19 = app 0x18 → wire 0x19 = the Macro-data list, notes/14. 0x22 =
+app 0x2A → wire 0x22 = the Senior Keys/DKS store, decoded in notes/14
+and hardware-verified in notes/19.)
 
 Three small unknowns, each settled by a cheap VM probe (below):
 
@@ -137,24 +137,20 @@ light … [--profile N]                store/commit light config per profile
   `keyEvent` item with operateType=0: `map[keyCode] = Value`. The
   goal binding round-trips: PgUp (75) → 0x46 at slot 82. Fn slot 121
   stays `01 00 00 00` always.
-- First cut supports operateType 0 (remap-to-key) only. Media/mouse/
-  macro/DKS encodings are unverified on the wire — later, via a
-  third capture or RE (the app's multimedia tab wasn't found in the
-  UI either).
+- First cut supports operateType 0 (remap-to-key) only. Media/mouse
+  encodings are decoded in notes/14 and live-verified; macro is decoded
+  but not hardware-tested (notes/20); Senior Keys (DKS/MT/TGL) are
+  decoded, implemented, and hardware-verified (notes/19).
 
-## Probes (Linux VM, ~15 min, before finalizing defaults)
+## Probes (Linux VM)
 
-- **P0 — ACK check:** OPEN. After an upload, short-timeout reads until
-  quiet; count + dump any reports. Decides drain-vs-ignore. (The CLI
-  drains either way, so this is informational.)
-- **P1 — minimal upload:** OPEN. `keymap upload --minimal` exists
-  (seg[0] only). The clean isolation test is still to run:
-  reset→stock→replug→minimal→test→replug. If seg[0] alone commits +
-  persists, the upload drops from ~17 s to ~4 s.
-- **P2 — profile register hunt:** CLOSED. Board-side
-  profile switch left every known register byte-identical — no
-  device-side profile state. `--profile` defaults to the store's
-  current (0).
+- **P0 — ACK check:** informational; the CLI drains after upload. Open
+  item tracked in notes/20.
+- **P1 — minimal upload:** `keymap upload --minimal` exists (seg[0]
+  only); the isolation test is tracked in notes/20.
+- **P2 — profile register:** closed. A board-side profile switch leaves
+  every known register byte-identical — there is no device-side profile
+  state. `--profile` uses the store's current profile (0 by default).
 
 ## Work breakdown
 
@@ -164,7 +160,7 @@ light … [--profile N]                store/commit light config per profile
    parse/compile.
 2. **cli**: `keymap` + `profile` commands, `--profile` plumbing on
    `light`; profile store (`~/.m68/profiles.xml` or imported app XML).
-3. **VM probes P0–P2**; fold results into defaults.
+3. **VM probes:** P2 closed; P0/P1 tracked in notes/20.
 4. **Live validation**: replay the capture's exact goal binding (PgUp→PrtSc)
    from the CLI, byte-diff the generated frames against the capture;
    then P1's minimal variants.

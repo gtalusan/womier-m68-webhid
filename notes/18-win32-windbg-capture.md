@@ -126,7 +126,7 @@ python3 tools/parse_windbg.py capture.log
 |---|---|---|---|
 | lighting | info query, register read, mode commits, sliders/direction/full-color | session sequence + 0x07 commit + mode ids | notes/09, 10 |
 | custom layer | custom-light checkbox flips + a full profile switch | **zero** 0x18 frames, only 0x0f preview streams → custom layer is RAM-only | notes/10 |
-| keymap Download | Download button after remapping PgUp→PrtSc | 0x18 seg0/seg2 keymap + 0x19 macro bank + 0x22 DKS bank | notes/11, 14 |
+| keymap Download | Download button after remapping PgUp→PrtSc | 0x18 seg0/seg2 keymap + 0x19 macro bank + 0x22 Senior Keys store | notes/11, 14, 19 |
 | second keymap | profile 2: PgDn→Home, Insert→F12 | active profile map on seg0; seg2 identical (Fn layer) | notes/11 |
 | HE parameters | polling + debounce (0x21 sub 9/10) | parameter replies | notes/16 |
 

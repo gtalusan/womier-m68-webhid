@@ -2,9 +2,7 @@
 
 Status: **CLI implemented and live-tested**, including
 persistence across a physical replug and USB endpoint-interval
-measurement. Still TODO: characterize what the rate setting actually
-throttles (the endpoint descriptor does not change) and any
-125/250/500 probe.
+measurement. Open items are tracked in notes/20.
 
 ## What the vendor app does
 
@@ -73,9 +71,8 @@ connect it sends the query; a click sends the setter and the board's
 reply updates the selection. Simulator mode starts at 8K and exercises
 the same UI. Frame-level checks in the browser: the 63-byte WebHID
 body is `21 00 00 00 18 09 01 <code> …` (wire `01 21 …`), and the
-reply parser uses data[5]=sub 9, data[6]=code. **Live WebHID test is
-pending** — the board was passed through to the Linux VM, so macOS
-could not see it.
+reply parser uses data[5]=sub 9, data[6]=code. A live WebHID round trip
+on a host that can see the board is tracked in notes/20.
 
 ## Live test results (Ubuntu VM)
 
@@ -118,26 +115,9 @@ Board: Womier M68 HE, VID 0416 / PID 7372, X82HERGB / V1_11_05.
   at 125 µs in both modes; if the firmware only has new key data every
   1 ms at 1K, the extra polls are NAKs.
 
-## Remaining TODO
+## Open items
 
-1. Directly measure the scan/report cadence with a controllable rapid
-   key-state source — e.g. a validated onboard macro with repeat, or a
-   signal-driven magnet — and timestamp hidraw5 reports at 8K vs 1K.
-2. Only if desired: probe whether 125/250/500 are accepted as other
-   codes. The CLI deliberately rejects them; restore a known value
-   afterwards.
-3. Anti-shake and sensitivity setters are not implemented — we have
-   read-only queries for sub 4/10. Their set frames would follow the
-   same `[7]=1 [8]=value` shape.
-4. Live-test the web app’s Device → Polling rate row over WebHID
-   (Chrome/Edge on macOS, with the board released from the VM). The UI,
-   simulator, setter frame, and reply parser are verified; the real
-   browser→device round trip is not.
-
-## Also open
-
-- Does the device ACK the setter? We drain one report for 500 ms but
-  have not confirmed.
-- Is the setting device-wide or per-profile? The vendor app exposes
-  no profile dimension for it, so assume device-wide until tested.
-- The app also has a `rateOfReturnNumDel` slot; not investigated.
+The remaining cadence measurement, optional rate-code probes,
+anti-shake/sensitivity setters, WebHID live test, setter-ACK
+confirmation, device-wide-vs-profile question, and `rateOfReturnNumDel`
+slot are tracked in [notes/20](20-todo-unimplemented.md).

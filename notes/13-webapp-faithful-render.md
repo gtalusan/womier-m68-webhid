@@ -49,9 +49,9 @@ Right=126 — matches the CLI keymap and the keymap-capture decode.
   Calibrate button and its nudge/stretch code. (The two asset files
   remain on disk, orphaned.)
 
-Remaining cosmetic deltas vs the app: the app's caps are squarer and
-its legends glow from within; the webapp's caps are rounded with a
-gradient + additive glow. Geometry is exact.
+The webapp's caps are rounded with a gradient + additive glow (the
+vendor app's caps are squarer with inner-glowing legends); geometry is
+exact.
 
 ## Follow-ups (same day)
 
@@ -85,15 +85,15 @@ gradient + additive glow. Geometry is exact.
 - `0x000C/0x01` (Consumer Control): 2-byte `00 00` heartbeats; Fn
   press fires reports but payload stays `00 00`; Fn+1-9/0 = nothing
   (onboard profile switch, firmware-internal). Fn-combo media keys
-  presumably land here — unverified.
+  presumably land here (open item: notes/20).
 - `0xFF1B/0x91` (vendor): answers queries only; no key reports even
   after the 0x0D handshake or the app's full session-start sequence.
 
 **Verdict: normal keypresses are invisible to WebHID**, so the
-press-to-remap loop is shelved. The remaining lead (unpursued): the
-app's 0x04/0x05 "Six Key" echo proves key reports reach the app
-somewhere — probably gated by a trigger sent when its custom-keys
-page opens (never captured; a capture of that page would show it).
+press-to-remap loop is shelved. The app's 0x04/0x05 "Six Key" echo
+proves key reports reach the app somewhere — probably gated by a trigger
+sent when its custom-keys page opens. A capture of that page would show
+it; the open item is tracked in notes/20.
 
 **Shipped instead: click-to-remap** on the faithful render —
 `Remap: on` chip → click a cap (amber) → pick a target from the
@@ -104,8 +104,8 @@ replays the byte-verified Download sequence (0x18 seg0+seg2 @400ms,
 0x19 ×10, 0x22 ×40 @100ms) with a progress bar and a
 never-unplug-mid-upload warning. Fn is locked (marker slot).
 `stockMap()`/`applyRemaps()` in the webapp are byte-identical to
-the keymap capture's seg[2]/seg[0]. Swap had a read-after-write bug
-(both sides took B's action) — fixed and re-verified.
+the keymap capture's seg[2]/seg[0]. Swap semantics: each side takes the
+other's action (re-verified).
 
 ## Later the same day (post-commit rounds)
 
@@ -134,17 +134,6 @@ the keymap capture's seg[2]/seg[0]. Swap had a read-after-write bug
   `.row label { flex: 1 }` — scoped with `.row .well`. A stale
   WebHID session after many hard-reloads can wedge Chrome's USB
   grant stack; restarting Chrome clears it.
-
-## Cap-face correction (superseded by the image render below)
-
-The interim programmatic-cap render leaked the widget bleed into the
-cap: wide keys (Back/Tab/CapsLk/Enter/shifts/Space) used larger widget
-margins while the face inset was a fixed px value, so their caps were
-~5 units taller than standard keys. Faces were made the exact KeyInfo
-cell and the surround a uniform 2-unit border; Ins was normalized from
-the vendor's PosX 666 to 664 because it stuck past the 692-unit
-board. That fixed the flat render but removed the keycaps' 3D
-perspective.
 
 ## Vendor-image render (the app's actual keyboard)
 

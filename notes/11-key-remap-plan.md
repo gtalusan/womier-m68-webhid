@@ -23,38 +23,35 @@ Corrections to the RE'd framing below, proven by the capture:
   physical rows (68 keys). The matrix coords below are 1-indexed
   columns — arrows Up r4c16 / Left r5c15 / Down r5c16 / Right r5c17
   confirmed on the wire.
-- **PgUp = 0x4B = 75**, PrtSc = 0x46 = 70. (The old example's
-  "keyCode=74" was a slip — 74 is Home. The XML Value="70" ✓.)
+- **PgUp = 0x4B = 75**, PrtSc = 0x46 = 70 (74 is Home; the XML
+  Value="70" ✓).
 - **The goal binding on the wire:** the two captured uploads differ
   in exactly ONE slot — entry 82 (r3c16): seg0 = 0x46 (PrtSc), seg2
   = 0x4B (PgUp default). A remap = replace the slot's keyCode with
   the target's; the app always uploads the full 132-entry map.
-- **After the keymap**, the app uploads two all-zero banks: 0x19
-  (10 segments × 256 B) and 0x22 (40 × 50 B = 2000 B). Purpose
-  uncharacterized (macro/text/aux data) — all zeros with no bindings.
+- **After the keymap**, the app uploads the 0x19 macro bank (10 × 256 B)
+  and the 0x22 Senior Keys store (40 × 50 B), all-zero when the profile
+  has no macros or Senior Keys (notes/14, notes/19).
 
 **A second capture resolves [2]:** with profile 2
 active, the user set PgDn→Home + Insert→F12 and re-captured. seg[0]
 now carries profile 2's map — and profile 1's PgUp→PrtSc is **gone
 from the wire** (slot 82 back to 0x4B). seg[2] is byte-identical to
-the first capture's seg[2] — later decode shows it is the **FN layer**
-(an unedited layer, hence the "pristine" look). So the app's Download
+the first capture's seg[2]: it is the **FN layer** (unedited, hence the
+pristine look). So the app's Download
 uploads: **the ACTIVE profile's base-layer keymap ([2]=0) + the
 active profile's FN-layer keymap ([2]=2)** — never other profiles.
 The RE'd "three profile configs" resolves to **three upload wires in
 sequence**: 0x18 (keymaps, 2 segs) → 0x19 (macro bank, 10 segs ×
-256 B) → 0x22 (DKS store, 40 × 50 B). Same order and sizes in both
+256 B) → 0x22 (Senior Keys store, 40 × 50 B). Same order and sizes in both
 captures. Profile 2's edits on the wire: slot 104 (r4c16) 0x4E→0x4A
 (PgDn→Home), slot 38 (r1c16) 0x49→0x45 (Insert→F12).
 
-Still open: what 0x19/0x22 carry when non-empty (macros/text — no
-multimedia tab found in the UI), and whether the firmware requires
-seg[2] + the zero banks or a lone seg[0] suffices (live replays from
-the web app will settle the latter).
-
-Still open, unrelated thread: **mode-icon UI swap** (pure frontend —
-icons in `web/assets/icons/` + `web/assets/resource-map.json`; see
-below).
+Current status: the 0x19 macro content is decoded (notes/14); the 0x22
+Senior Keys store is decoded and hardware-verified (notes/19). The
+upload sends both seg[2] and the zero banks. Open items — including the
+macro hardware test and the minimal-upload question — are tracked in
+notes/20.
 
 Implementation — **DONE, both surfaces:**
 - CLI: `keymap show|set|reset|upload`, `profile list|use|current|
@@ -125,7 +122,7 @@ the only trigger** that uploads it.
 | 0x13 | Key Config (lock/layers/BT…) | function arg |
 | 0x14–0x1b | Keyboard Light events | event id |
 | 0x1e–0x22 | Side Light events | event id |
-| 0x28 | Senior Keys (DKS) | senior-key index |
+| 0x28 | Senior Keys (DKS/MT/TGL) | 0x22 store index |
 
 Media ids: 0 Vol+, 1 Vol−, 2 Mute, 3 Play/Pause, 4 Next, 5 Prev,
 6 Stop, 8 Player, 9 Calc, A Computer, B Browser, C Email, D Brt+,
@@ -155,18 +152,15 @@ Verified framing from the app's own Download path
 - 14 entries per packet (56 B), `Sleep(400)` between packets, configs
   uploaded in sequence, packet# resets per segment.
 - Note: `[2]` is a **segment id** — the capture shows two back-to-back
-  uploads with [2]=0 and [2]=2, each with packet# 0..9. (The old
-  "running item count" reading is dead; see the wire spec at top.)
+  uploads with [2]=0 and [2]=2, each with packet# 0..9.
 
-## What remains unverified
+## Open items
 
-The 0x18 upload is captured firing twice (two separate captures) —
-see the wire spec at the top of this file. Still open: the contents
-of 0x19/0x22 when non-empty (macro/DKS content — the bank builders
-FUN_0047c4d0/FUN_0047d380 are not decoded), combo/shortcut/disable/
-light-event entries (binary-verified in notes/14, not hardware-
-tested), and whether a keymap read-back command exists at all (the
-vendor app never reads the keymap — local XML only).
+The 0x18 upload is captured firing twice (two separate captures) — see
+the wire spec at the top of this file. The current status of the 0x19
+macro and 0x22 Senior Keys paths is in notes/14 and notes/19; open
+verification and implementation work is tracked in
+[notes/20](20-todo-unimplemented.md).
 
 ## Implementation path for the web app
 
@@ -181,5 +175,5 @@ vendor app never reads the keymap — local XML only).
 <item keyCode="75" keyChar="PrtSc" operateType="0" repeatNum="1" mode="1" Value="70"/>
 ```
 
-(PgUp = 0x4B = **75**, PrtSc = 0x46 = 70 — wire-verified in the capture;
-the old "74" was Home.)
+(PgUp = 0x4B = **75**, PrtSc = 0x46 = 70; 74 is Home. Wire-verified
+in the capture.)

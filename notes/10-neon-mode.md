@@ -141,7 +141,8 @@ app's persisted state is the 0x07 commit
 while the Custom dialog is open, lost on power cycle. (The 0x18
 upload builder — FUN_0047bc70 / FUN_00471ce0 — turned out to be the
 **keymap/DKS Download** path, not a light path; fully decoded in
-notes/11 + notes/14 — no lights persistence was ever seen.)
+notes/11 + notes/14, with the Senior Keys behavior in notes/19 — no
+lights persistence was ever seen.)
 
 **Power/persistence model (live-verified):**
 

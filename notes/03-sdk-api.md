@@ -39,8 +39,9 @@
 
 `CWitmodXML_Init`, `CreateXMLFile`, `ProFileImport/Export`, macro editing
 (`AddKeyOrMouseEventItem`, `AddProFileBindMacroItem`), lighting profiles
-(`AddProFileLightInfoItem`, `CustomLight*`), DKS ("dynamic keystroke")
-`SeniorKey_*` — these operate on the **onboard profile XML** format the
+(`AddProFileLightInfoItem`, `CustomLight*`), and Senior Keys (DKS/MT/TGL;
+notes/19) via the `SeniorKey_*` functions — these operate on the **onboard
+profile XML** format the
 app exchanges with the keyboard (profiles stored on the device, transferred
 as text/XML over HID). `CWitmodXML_IsSupportHid` gates device support.
 
