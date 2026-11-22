@@ -65,10 +65,12 @@ are asm-verified.
   bank" in the keymap captures). The keymap entry's slotIdx links the
   binding to the bank slot.
 - **Packet 0 header** (offsets within the 64-byte frame):
-  `[6]=0, [7]=repeatNum−1, [8]=0, [9]=4×eventCount (content bytes),
-  [10]=0, [11]=atoi(struct+0x58) (unexplained), [12]=0, [13]=0`,
+  `[6]=0, [7]=playMode (0..3), [8]=0, [9]=4×eventCount (content bytes),
+  [10]=0, [11]=repeatNum (the UI's Play Number), [12]=0, [13]=0`,
   then content[0..49]. Packets 1-3: content[50..223]; packet 4:
-  content[224..247].
+  content[224..247]. The earlier `[7]=repeatNum−1` reading was wrong:
+  the XML `mode` attribute (play type) lands in [7], and `repeatNum`
+  lands in [11] — capture-verified in notes/15.
 - **Event encoding — 4 bytes per step**:
   `[value][flags][delay_hi][delay_lo]`
   - value: key step = atoi(item+0x60) (HID keycode); mouse step =
@@ -78,8 +80,9 @@ are asm-verified.
     mouse(1)/key(0)
   - delay: 16-bit big-endian, the delay FOLLOWING the event; step i
     takes item[i+1]'s field (+0x40), the first item's value is
-    dropped, the last step gets 0. **Units unproven — likely ms**
-    (no scaling anywhere in the code).
+    dropped, the last step gets 0. **Units: milliseconds —
+    capture-verified in notes/15** (the UI shows the delay before each
+    step; the first 0 is dropped in the wire encoding).
 - **No per-step modifiers** — combos = separate down/up steps
   (Ctrl-down, C-down, C-up, Ctrl-up).
 - **No wheel, no mouse movement, no text** in macro steps — the

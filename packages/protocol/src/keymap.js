@@ -60,7 +60,7 @@ const USAGE_NAMES = {
   0x28: "Enter", 0x29: "Esc", 0x2a: "Backspace", 0x2b: "Tab",
   0x2c: "Space", 0x2d: "Minus", 0x2e: "Equal", 0x2f: "LeftBracket",
   0x30: "RightBracket", 0x31: "Backslash", 0x33: "Semicolon",
-  0x34: "Quote", 0x36: "Comma", 0x37: "Period", 0x38: "Slash",
+  0x34: "Quote", 0x35: "Backquote", 0x36: "Comma", 0x37: "Period", 0x38: "Slash",
   0x39: "CapsLock",
   0x3a: "F1", 0x3b: "F2", 0x3c: "F3", 0x3d: "F4", 0x3e: "F5",
   0x3f: "F6", 0x40: "F7", 0x41: "F8", 0x42: "F9", 0x43: "F10",
@@ -136,13 +136,14 @@ export function targetLabel(target) {
 }
 
 /** Display name for a keymap ENTRY's byte1, by marker byte: 0 = key,
- *  7 = media (wire id'), 0x12 = mouse (button byte), 0x17 = DKS store
- *  index, else unknown. */
-export function entryLabel(marker, b1) {
+ *  7 = media (wire id'), 0x10 = macro bank index (byte2), 0x12 = mouse
+ *  (button byte), 0x17 = DKS store index, else unknown. */
+export function entryLabel(marker, b1, b2) {
   if (marker === 0x07) {
     const id = MEDIA_BY_WIRE[b1];
     return id !== undefined ? `Media:${MEDIA_NAMES[id]}` : `Media:0x${b1.toString(16)}`;
   }
+  if (marker === 0x10) return `Macro:${b2 ?? b1}`;
   if (marker === 0x12) {
     const id = Object.entries(MOUSE_BTN).find(([, b]) => b === b1)?.[0];
     return id !== undefined ? `Mouse:${MOUSE_NAMES[id]}` : `Mouse:0x${b1.toString(16)}`;

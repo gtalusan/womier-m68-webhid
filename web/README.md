@@ -56,6 +56,18 @@ enable Pages on the repo).
   Download compiler. The model is in
   [notes/19](../notes/19-dks.md); open items are in
   [notes/20](../notes/20-todo-unimplemented.md).
+- **Macros** — the **Macro recorder** button next to Simulator opens the
+  Macro Studio for the current profile. Record keys and LMB/RMB/MMB
+  clicks with millisecond timings, name the macro, drag simple steps to
+  reorder, and fine-tune each step's start/hold. Delete a macro from its
+  library row (×) or the detail pane, or discard an unsaved recording.
+  Libraries import/export as JSON.
+  Keys → Macros assigns a macro to a key with the vendor's four play
+  types (Play once, Play multiple times + Play Number, Continuous
+  on/off, While pressed). Uploads include the 0x19 macro bank inline with
+  the keymap; unused slots are zero-filled. Macros are saved in
+  localStorage with their profile. The model and verification are in
+  [notes/15](../notes/15-macros-plan.md).
 - **Connect-time profile matching** — on the first register readback the
   app selects the first stored profile whose light matches the keyboard.
   If none matches, it selects Profile 1, writes the dump there, and

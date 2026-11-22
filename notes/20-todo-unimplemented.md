@@ -38,14 +38,23 @@ in the notes.
 
 ## Macros / keymap
 
-- [ ] Hardware-test the 0x19 macro content with a real macro.
+- [ ] Hardware-test the 0x19 macro content with a real macro (the
+  compiler and golden frames are verified; playback modes 2/3 still need
+  a live test — notes/15).
 - [ ] Hardware-test combo/shortcut/disable/light-event keymap entries.
 - [ ] Run `keymap upload --minimal` (seg 0 only) to determine whether
   the FN seg[2] and zero banks are required.
 - [ ] Determine whether a keymap read-back command exists.
 - [ ] Optional: count/dump post-upload ACKs (informational; the CLI
   drains either way).
-- [ ] Implement the macro CLI/webapp compilers (notes/15).
+- [x] Implement the macro CLI/webapp compilers (notes/15): named
+  per-profile library, macro recorder + timeline, per-key play mode,
+  0x19 bank inline upload, JSON import/export.
+- [ ] Text/emoji key bindings: **host-side only** — the board stores no
+  text; the vendor app pastes from the clipboard. Our keymap entry
+  `16 00 00 <keyCode>` alone is a dead key. A resident host agent (not
+  WebHID) would be needed. Static analysis is in notes/21; the
+  notification report shape still needs a USB capture.
 
 ## Device settings
 

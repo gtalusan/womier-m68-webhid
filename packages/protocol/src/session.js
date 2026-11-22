@@ -7,6 +7,7 @@
 import { buildFrame, checkResponse } from "./frame.js";
 import { CMD, HE_PARAM_SUB } from "./commands.js";
 import { stockKeymap } from "./keymap.js";
+import { MACRO_SLOT_BYTES } from "./macro.js";
 import * as decode from "./decode.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -245,21 +246,41 @@ export class M68Session {
    * remaining store slots are zero-filled (the app's counter-to-39
    * clear pass).
    *
+   * Macro ordering (notes/15, FUN_0047c4d0): the same holds for the
+   * 0x19 macro bank. Each `10 <keyCode> <slotIdx>` entry sends its slot's
+   * five frames inline before the containing keymap packet; unused slots
+   * are zero-filled after both keymaps, before the DKS zero-fill.
+   *
    * @param {Buffer} customMap 528 bytes (132 × 4-byte entries) —
-   *   build with dks.buildProfileKeymap(profile).map.
-   * @param {{dksSlots?: Buffer[], dksOrder?: "inline"|"after"}} [options]
-   *   dksSlots: 0..40 50-byte payloads indexed by DKS store slot
-   *   (dks.compileDks(...).slots). dksOrder: "inline" (default, vendor
-   *   order) sends each slot while its keymap entry is compiled;
-   *   "after" is the probe fallback (banks after both keymaps).
-   *   paceMs overrides the vendor pacing (tests only).
+   *   build with profile.compileProfile(profile).map.
+   * @param {{
+   *   dksSlots?: Buffer[], dksOrder?: "inline"|"after",
+   *   macroSlots?: Buffer[], macroOrder?: "inline"|"after",
+   *   paceMs?: number|null
+   * }} [options]
+   *   macroSlots: 0..10 256-byte 0x19 payloads indexed by macro bank slot
+   *   (profile.compileProfile(profile).macro.slots). macroOrder:"after"
+   *   is the probe fallback (banks after both keymaps). paceMs overrides
+   *   the vendor pacing (tests only).
    */
-  async uploadKeymap(customMap, { dksSlots = [], dksOrder = "inline", paceMs = null } = {}) {
+  async uploadKeymap(
+    customMap,
+    {
+      dksSlots = [],
+      dksOrder = "inline",
+      macroSlots = [],
+      macroOrder = "inline",
+      paceMs = null,
+    } = {}
+  ) {
     if (!Buffer.isBuffer(customMap) || customMap.length !== 132 * 4) {
       throw new Error("customMap must be 528 bytes (132 entries)");
     }
     if (dksOrder !== "inline" && dksOrder !== "after") {
       throw new Error('dksOrder must be "inline" or "after"');
+    }
+    if (macroOrder !== "inline" && macroOrder !== "after") {
+      throw new Error('macroOrder must be "inline" or "after"');
     }
     if (paceMs !== null && (!Number.isFinite(paceMs) || paceMs < 0)) {
       throw new Error("paceMs must be a non-negative number");
@@ -272,9 +293,17 @@ export class M68Session {
         throw new Error(`dksSlots[${i}] must be a 50-byte Buffer`);
       }
     }
+    if (!Array.isArray(macroSlots) || macroSlots.length > 10) {
+      throw new Error("macroSlots must be an array of at most 10 payloads");
+    }
+    for (let i = 0; i < macroSlots.length; i++) {
+      if (!Buffer.isBuffer(macroSlots[i]) || macroSlots[i].length !== MACRO_SLOT_BYTES) {
+        throw new Error(`macroSlots[${i}] must be a ${MACRO_SLOT_BYTES}-byte Buffer`);
+      }
+    }
     const stock = stockKeymap();
-    // Validate every `17 idx` entry before writing anything, so a bad
-    // store reference cannot leave a partial upload on the device.
+    // Validate every `17 idx` / `10 key idx` entry before writing anything,
+    // so a bad store reference cannot leave a partial upload on the device.
     const usedDks = new Set();
     for (const map of [customMap, stock]) {
       for (let slot = 0; slot < 132; slot++) {
@@ -284,6 +313,17 @@ export class M68Session {
           throw new Error(`keymap slot ${slot} references DKS store ${idx}, but no payload was supplied`);
         }
         usedDks.add(idx);
+      }
+    }
+    const usedMacros = new Set();
+    for (const map of [customMap, stock]) {
+      for (let slot = 0; slot < 132; slot++) {
+        if (map[slot * 4] !== 0x10) continue;
+        const idx = map[slot * 4 + 2];
+        if (!macroSlots[idx]) {
+          throw new Error(`keymap slot ${slot} references macro bank ${idx}, but no payload was supplied`);
+        }
+        usedMacros.add(idx);
       }
     }
     const sendChunks = async (wire, seg, data, chunkSize, defaultPaceMs) => {
@@ -309,15 +349,25 @@ export class M68Session {
       await this.t.write(buildFrame(CMD.KEYMAP_AUX, p));
       await sleep(paceMs ?? 100);
     };
+    // 0x19: 256-byte slot -> five frames (58/58/58/58/24), [2]=slot,
+    // [4]=packet#, [5]=length, content at [6..]. Same shape as the
+    // compiler's zero-fill.
+    const sendMacroSlot = async (idx, payload) => {
+      await sendChunks(CMD.SENIOR_KEY, idx, payload, 58, 100);
+    };
     const sendKeymap = async (map, seg) => {
       const CHUNK = 14 * 4;
       for (let off = 0, pkt = 0; off < map.length; off += CHUNK, pkt++) {
         const end = Math.min(off + CHUNK, map.length);
-        // The vendor sends the DKS frame inline, before the keymap
-        // packet containing its entry is flushed.
-        if (dksOrder === "inline") {
-          for (let e = off; e < end; e += 4) {
-            if (map[e] === 0x17) await sendDksSlot(map[e + 1], dksSlots[map[e + 1]]);
+        // The vendor sends the DKS/macro frames inline, before the
+        // keymap packet containing their entries is flushed.
+        for (let e = off; e < end; e += 4) {
+          if (dksOrder === "inline" && map[e] === 0x17) {
+            await sendDksSlot(map[e + 1], dksSlots[map[e + 1]]);
+          }
+          if (macroOrder === "inline" && map[e] === 0x10) {
+            const idx = map[e + 2];
+            await sendMacroSlot(idx, macroSlots[idx]);
           }
         }
         const chunk = map.subarray(off, end);
@@ -333,8 +383,18 @@ export class M68Session {
     };
     await sendKeymap(customMap, 0);
     await sendKeymap(stock, 2);
-    for (let seg = 0; seg < 10; seg++) {
-      await sendChunks(CMD.SENIOR_KEY, seg, Buffer.alloc(256), 58, 100);
+    // Macro bank clear pass: zero-fill slots not already sent inline.
+    // With no macro bindings this is all 10 slots (the old behavior).
+    if (macroOrder === "after") {
+      for (let idx = 0; idx < 10; idx++) {
+        await sendMacroSlot(idx, macroSlots[idx] ?? Buffer.alloc(MACRO_SLOT_BYTES));
+      }
+    } else {
+      for (let idx = 0; idx < 10; idx++) {
+        if (!usedMacros.has(idx)) {
+          await sendMacroSlot(idx, Buffer.alloc(MACRO_SLOT_BYTES));
+        }
+      }
     }
     // Zero-fill the store slots not already sent inline (the app clears
     // from its store counter up to slot 39 after both keymaps). The

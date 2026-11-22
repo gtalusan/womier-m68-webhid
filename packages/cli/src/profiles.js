@@ -14,10 +14,14 @@ import path from "node:path";
 export const PROFILE_COUNT = 3;
 export const STORE_PATH = path.join(os.homedir(), ".m68", "profiles.json");
 
+function emptyProfile() {
+  return { keymap: {}, dks: {}, macros: [], macroBindings: {} };
+}
+
 export function emptyStore() {
   return {
     current: 0,
-    profiles: Array.from({ length: PROFILE_COUNT }, () => ({ keymap: {}, dks: {} })),
+    profiles: Array.from({ length: PROFILE_COUNT }, () => emptyProfile()),
   };
 }
 
@@ -25,10 +29,16 @@ export function loadStore() {
   try {
     const s = JSON.parse(fs.readFileSync(STORE_PATH, "utf8"));
     if (!s || !Array.isArray(s.profiles)) return emptyStore();
-    while (s.profiles.length < PROFILE_COUNT) s.profiles.push({ keymap: {}, dks: {} });
+    while (s.profiles.length < PROFILE_COUNT) s.profiles.push(emptyProfile());
     s.profiles = s.profiles.slice(0, PROFILE_COUNT).map((p) => ({
       keymap: p?.keymap && typeof p.keymap === "object" ? p.keymap : {},
       dks: p?.dks && typeof p.dks === "object" && !Array.isArray(p.dks) ? p.dks : {},
+      macros: Array.isArray(p?.macros)
+        ? p.macros.filter((m) => m && typeof m === "object" && !Array.isArray(m))
+        : [],
+      macroBindings: p?.macroBindings && typeof p.macroBindings === "object" && !Array.isArray(p.macroBindings)
+        ? p.macroBindings
+        : {},
     }));
     if (!Number.isInteger(s.current) || s.current < 0 || s.current >= PROFILE_COUNT) {
       s.current = 0;

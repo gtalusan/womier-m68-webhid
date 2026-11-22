@@ -1,7 +1,9 @@
 #!/usr/bin/env node
 // m68ctl — configure the Womier M68 HE from Linux.
 // Verified commands only (notes/09-session-flow.md).
-import { M68Session, CMD, HE_PARAM_SUB, buildFrame, checkResponse, hexdump, ascii, EFFECT, keymap, dks } from "@m68/protocol";
+import { M68Session, CMD, HE_PARAM_SUB, buildFrame, checkResponse, hexdump, ascii, EFFECT, keymap, dks, macro as macroLib, profile as profileLib } from "@m68/protocol";
+import fs from "node:fs";
+import { randomUUID } from "node:crypto";
 import { HidrawTransport } from "./hidraw.js";
 import { loadStore, saveStore, takeProfile, PROFILE_COUNT } from "./profiles.js";
 
@@ -83,6 +85,28 @@ usage: m68ctl <command> [args]
                            push keymap + Senior Key store to the board
   dks dump                 print a profile's keymap entries + 0x22 frames
                            and behavior reports, without opening the device
+  macro list               list this profile's named macros (+ bound keys)
+  macro new NAME           create an empty named macro
+  macro define NAME [--steps "SPEC ..."] [--step SPEC] [--file FILE.json]
+                   [--raw <512-hex>]
+                           create/replace a named macro. Steps are
+                           [waitMs@]KEY+/- or LMB/RMB/MMB; e.g.
+                           "A+ 94@A- 1719@B+ 94@B-" (wait is before the step)
+      --raw                literal 256-byte 0x19 slot hex (vendor/capture)
+  macro import FILE.json   import a macro, an array, or a profile-store JSON
+  macro export NAME|ID [FILE]
+                           print or write our macro JSON
+  macro rename NAME|ID NEWNAME
+  macro delete NAME|ID     delete the macro and unbind it in this profile
+  macro bind KEY NAME|ID [--mode once|multiple|continuous|hold]
+                           [--repeat N] [--upload]
+                           assign a macro to a physical key; clears a
+                           remap/DKS binding on that key
+  macro unbind KEY         clear a key's macro binding
+  macro bindings           list this profile's macro bindings
+  macro dump NAME|ID       print the compiled 0x19 slot + five frames
+  macro upload [--banks-after]
+                           push keymap + macro bank + DKS store
   profile list             profiles 0-2 and their remaps
   profile use <0-2>        set the current profile (default for commands)
   profile current          print the current profile index
@@ -90,7 +114,7 @@ usage: m68ctl <command> [args]
   profile export <file>    write a profile's remaps as <keyEvent> XML
   session                  full demo: every verified step, printed
 
-  --profile <0-2> applies to the keymap, dks and profile commands only
+  --profile <0-2> applies to the keymap, dks, macro and profile commands only
   (0-based: CLI 0/1/2 = the app's profiles 1/2/3; default = current
   profile, "profile use" to change). Profiles are an XML concept —
   the board has no profile register and holds whatever keymap was
@@ -222,6 +246,165 @@ function behaviorSummary(report) {
   };
 }
 
+// --- macro helpers (notes/15) ---
+function macroResolve(p, ref) {
+  const needle = String(ref ?? "");
+  const byId = (p.macros ?? []).filter((m) => String(m.id) === needle);
+  if (byId.length === 1) return byId[0];
+  const byName = (p.macros ?? []).filter(
+    (m) => String(m.name ?? "").toLowerCase() === needle.toLowerCase()
+  );
+  if (byName.length === 1) return byName[0];
+  if (byName.length > 1) fail(`macro "${ref}" is ambiguous — use its id`);
+  fail(`macro "${ref}" not found in this profile (use \`macro list\`)`);
+}
+
+function macroUniqueId(p) {
+  let id;
+  do { id = randomUUID(); } while ((p.macros ?? []).some((m) => String(m.id) === id));
+  return id;
+}
+
+function macroCheckName(p, name, exceptId = null) {
+  const n = String(name ?? "").trim();
+  if (!n) fail("macro name can't be empty");
+  if ((p.macros ?? []).some(
+    (m) => String(m.id) !== String(exceptId) && String(m.name ?? "").toLowerCase() === n.toLowerCase()
+  )) {
+    fail(`a macro named "${n}" already exists in this profile`);
+  }
+  return n;
+}
+
+const MACRO_BOOL_FLAGS = new Set(["--upload", "--banks-after", "--json", "--all"]);
+
+/** Parse macro flags; `--step`/`--steps` may repeat. */
+function macroParseFlags(rest) {
+  const flags = {};
+  const steps = [];
+  const positional = [];
+  for (let i = 0; i < rest.length; i++) {
+    const a = rest[i];
+    if (a === "--step" || a === "--steps") {
+      const v = rest[++i];
+      if (v === undefined) fail(`${a} needs a value`);
+      steps.push(v);
+      continue;
+    }
+    if (MACRO_BOOL_FLAGS.has(a)) {
+      flags[a] = true;
+      continue;
+    }
+    if (a.startsWith("--")) {
+      const v = rest[++i];
+      if (v === undefined) fail(`${a} needs a value`);
+      flags[a] = v;
+      continue;
+    }
+    positional.push(a);
+  }
+  return { flags, steps, positional };
+}
+
+function macroStepsFromSpec(spec) {
+  const resolve = (name) => {
+    const t = parseTarget(name);
+    return typeof t === "number" ? t : undefined;
+  };
+  try {
+    return macroLib.parseMacroSteps(spec, resolve);
+  } catch (e) {
+    fail(e.message);
+  }
+}
+
+function macroValidateOrFail(events) {
+  const warnings = macroLib.macroEventWarnings(events);
+  if (warnings.length) fail(`macro events: ${warnings.join("; ")}`);
+}
+
+function macroNormalizeEvents(events) {
+  if (!Array.isArray(events)) fail("macro events must be an array");
+  if (!events.length) return [];
+  let out;
+  try {
+    out = events.map((e) => macroLib.normalizeMacroEvent(e));
+  } catch (e) {
+    fail(e.message);
+  }
+  if (out[0].waitMs !== 0) out[0] = { ...out[0], waitMs: 0 };
+  macroValidateOrFail(out);
+  return out;
+}
+
+function macroReadJsonFile(file) {
+  let text;
+  try {
+    text = fs.readFileSync(file, "utf8");
+  } catch (e) {
+    fail(`cannot read ${file}: ${e.message}`);
+  }
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    fail(`${file} is not valid JSON: ${e.message}`);
+  }
+}
+
+function macroRawOrFail(raw, name) {
+  const hex = String(raw ?? "").replace(/\s+/g, "").toLowerCase();
+  if (!/^[0-9a-f]+$/.test(hex) || hex.length !== macroLib.MACRO_SLOT_BYTES * 2) {
+    fail(`macro "${name}" raw slot must be ${macroLib.MACRO_SLOT_BYTES} bytes (${macroLib.MACRO_SLOT_BYTES * 2} hex chars)`);
+  }
+  return hex;
+}
+
+/** Import a macro object into a profile; same-name macros are replaced. */
+function macroApplyImported(p, raw, { nameOverride = null } = {}) {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) fail("bad macro entry in JSON");
+  const name = String(nameOverride ?? raw.name ?? "Macro").trim() || "Macro";
+  const existing = (p.macros ?? []).find(
+    (m) => String(m.name ?? "").toLowerCase() === name.toLowerCase()
+  );
+  const entry = existing ?? { id: raw.id && !p.macros.some((m) => String(m.id) === String(raw.id)) ? String(raw.id) : macroUniqueId(p), name };
+  if (raw.raw !== undefined) {
+    entry.raw = macroRawOrFail(raw.raw, name);
+    delete entry.events;
+  } else {
+    entry.events = macroNormalizeEvents(raw.events ?? []);
+    delete entry.raw;
+  }
+  if (!existing) p.macros.push(entry);
+  return entry;
+}
+
+function macroBindingsFor(p, macroId) {
+  return Object.entries(p.macroBindings ?? {})
+    .filter(([, b]) => String(typeof b === "string" ? b : b?.macro) === String(macroId))
+    .sort((a, b) => Number(a[0]) - Number(b[0]));
+}
+
+function macroBindingLine(slot, b, p) {
+  const id = typeof b === "string" ? b : b?.macro;
+  const m = (p.macros ?? []).find((x) => String(x.id) === String(id));
+  const mode = typeof b === "string" ? 0 : macroLib.macroModeFrom(b.mode ?? 0);
+  const repeat = Number(typeof b === "string" ? 1 : b.repeat ?? 1);
+  return `${keymap.SLOT_NAME[slot] ?? slot} -> ${m?.name ?? id} (${macroLib.macroBindingSummary({ mode, repeat })})`;
+}
+
+function macroSummaryObject(p, m) {
+  const steps = m.raw ? 0 : (m.events ?? []).length;
+  return {
+    id: m.id,
+    name: m.name,
+    steps,
+    durationMs: m.raw ? null : macroLib.macroDurationMs(m.events ?? []),
+    raw: m.raw ? `${m.raw.length / 2} bytes` : undefined,
+    bound: macroBindingsFor(p, m.id).map(([slot, b]) => macroBindingLine(Number(slot), b, p)),
+  };
+}
+
+
 async function withSession(fn) {
   const t = new HidrawTransport();
   const s = new M68Session(t);
@@ -236,21 +419,26 @@ async function withSession(fn) {
 /** Compile a profile (remaps + DKS) and run the full Download upload.
  *  dksOrder "after" is the probe fallback for the inline DKS order. */
 async function uploadProfile(profile, store, { dksOrder = "inline" } = {}) {
-  const { map, entries, slots } = dks.buildProfileKeymap(store.profiles[profile]);
+  const compiled = profileLib.compileProfile(store.profiles[profile]);
   console.error(
     "m68ctl: uploading full Download sequence (~18 s) — do not interrupt; " +
-    "an aborted upload can leave a DKS key dead"
+    "an aborted upload can leave a DKS key dead or a macro slot stale"
   );
   await withSession(async (s) => {
-    await s.uploadKeymap(map, { dksSlots: slots, dksOrder });
+    await s.uploadKeymap(compiled.map, {
+      dksSlots: compiled.dks.slots,
+      macroSlots: compiled.macro.slots,
+      dksOrder,
+    });
   });
   return {
     profile,
     uploaded: true,
     remaps: Object.keys(store.profiles[profile].keymap).length,
-    dks: Object.keys(entries).length,
+    dks: Object.keys(compiled.dks.entries).length,
+    macroBindings: Object.keys(compiled.macro.entries).length,
     dksOrder,
-    note: "full Download sequence (0x18+0x19+0x22; DKS slots " +
+    note: "full Download sequence (0x18+0x19+0x22; macro and DKS slots " +
       (dksOrder === "after" ? "after the keymaps" : "sent inline") + ")",
   };
 }
@@ -561,7 +749,9 @@ async function main() {
       const sub = args[0];
       const { profile, args: rest } = takeProfile(args.slice(1), store);
       if (sub === "show") {
-        const { map, entries } = dks.buildProfileKeymap(store.profiles[profile]);
+        const compiled = profileLib.compileProfile(store.profiles[profile]);
+        const { map } = compiled;
+        const p = store.profiles[profile];
         const stock = keymap.stockKeymap();
         const remaps = [];
         for (let r = 0; r < keymap.MATRIX_ROWS; r++) {
@@ -573,6 +763,15 @@ async function main() {
             const kc = map[slot * 4 + 1];
             if (!marker && !kc) { cells.push("·"); continue; }
             if (marker === dks.DKS_STORE_ENTRY) { cells.push(`DKS${kc}`); continue; }
+            if (marker === macroLib.MACRO_ENTRY) {
+              const idx = map[slot * 4 + 2];
+              const id = compiled.macro.macroIds[idx];
+              const m = (p.macros ?? []).find((x) => String(x.id) === String(id));
+              const name = m?.name ?? id ?? `#${idx}`;
+              cells.push(`Macro#${idx}`);
+              remaps.push(`${keymap.SLOT_NAME[slot]} -> macro "${name}"`);
+              continue;
+            }
             const name = keymap.entryLabel(marker, kc);
             if (marker !== stock[slot * 4] || kc !== stock[slot * 4 + 1]) {
               cells.push(`${name}←${keymap.SLOT_NAME[slot]}`);
@@ -583,14 +782,22 @@ async function main() {
           }
           console.log(cells.join(" "));
         }
-        const dksList = Object.entries(entries).map(([slotStr, idx]) => {
+        const dksList = Object.entries(compiled.dks.entries).map(([slotStr, idx]) => {
           const slot = Number(slotStr);
           return `${keymap.SLOT_NAME[slot]} -> DKS#${idx} ${dksSummary(store.profiles[profile].dks[slot])}`;
+        });
+        const macroList = Object.entries(compiled.macro.entries).map(([slotStr, idx]) => {
+          const slot = Number(slotStr);
+          const id = compiled.macro.macroIds[idx];
+          const m = (p.macros ?? []).find((x) => String(x.id) === String(id));
+          return `${keymap.SLOT_NAME[slot]} -> macro#${idx} "${m?.name ?? id}" ` +
+            macroLib.macroBindingSummary(p.macroBindings[slot]);
         });
         out({
           profile,
           remaps: remaps.length ? remaps : "(stock)",
           dks: dksList.length ? dksList : "(none)",
+          macros: macroList.length ? macroList : "(none)",
         });
       } else if (sub === "set") {
         const uploadFlag = rest.includes("--upload");
@@ -619,12 +826,15 @@ async function main() {
         for (const [slot, target] of Object.entries(overrides)) {
           const old = store.profiles[profile].keymap[slot];
           const hadDks = Object.prototype.hasOwnProperty.call(store.profiles[profile].dks, slot);
+          const hadMacro = Object.prototype.hasOwnProperty.call(store.profiles[profile].macroBindings, slot);
           if (hadDks) delete store.profiles[profile].dks[slot];
+          if (hadMacro) delete store.profiles[profile].macroBindings[slot];
           store.profiles[profile].keymap[slot] = target;
           changed.push(
             `${keymap.SLOT_NAME[slot]} -> ${keymap.targetLabel(target)}` +
             (old !== undefined ? ` (was ${keymap.targetLabel(old)})` : "") +
-            (hadDks ? " (removed DKS binding)" : "")
+            (hadDks ? " (removed DKS binding)" : "") +
+            (hadMacro ? " (removed macro binding)" : "")
           );
         }
         saveStore(store);
@@ -636,16 +846,21 @@ async function main() {
       } else if (sub === "reset") {
         const n = Object.keys(store.profiles[profile].keymap).length;
         const d = Object.keys(store.profiles[profile].dks).length;
+        const m = Object.keys(store.profiles[profile].macroBindings).length;
         store.profiles[profile].keymap = {};
         store.profiles[profile].dks = {};
+        store.profiles[profile].macroBindings = {};
         saveStore(store);
-        out({ profile, reset: true, cleared: n, dksCleared: d });
+        out({ profile, reset: true, cleared: n, dksCleared: d, macrosCleared: m });
       } else if (sub === "upload") {
         const minimal = rest.includes("--minimal"); // probe P1: seg[0] only
         const banksAfter = rest.includes("--banks-after");
         if (minimal) {
           if (Object.keys(store.profiles[profile].dks).length) {
             fail("keymap upload --minimal is a keymap-only probe; use the full upload for DKS bindings");
+          }
+          if (Object.keys(store.profiles[profile].macroBindings).length) {
+            fail("keymap upload --minimal is a keymap-only probe; use the full upload for macro bindings");
           }
           await withSession(async (s) => {
             const map = keymap.applyRemaps(keymap.stockKeymap(), store.profiles[profile].keymap);
@@ -773,12 +988,16 @@ async function main() {
         }
 
         const hadRemap = Object.prototype.hasOwnProperty.call(p.keymap, slot);
+        const hadMacro = Object.prototype.hasOwnProperty.call(p.macroBindings ?? {}, slot);
         const nextKeymap = { ...p.keymap };
         delete nextKeymap[slot];
+        const nextMacroBindings = { ...(p.macroBindings ?? {}) };
+        delete nextMacroBindings[slot];
         const nextDks = { ...p.dks, [slot]: binding };
         const compiled = dks.compileDks(nextDks); // validates slot, mode + cap
         const report = dks.explainSeniorIntent(binding);
         p.keymap = nextKeymap;
+        p.macroBindings = nextMacroBindings;
         p.dks = nextDks;
         saveStore(store);
         const summary = {
@@ -790,6 +1009,7 @@ async function main() {
           binding: dksSummary(binding),
           behavior: behaviorSummary(report),
           replacedRemap: hadRemap,
+          replacedMacro: hadMacro,
           note: "stored; use `dks upload` (or --upload) to apply",
         };
         if (upload) {
@@ -851,11 +1071,15 @@ async function main() {
         const slot = slotFromName(keyName);
         if (slot === undefined) fail(`dks raw: "${keyName}" is not a physical key`);
         const hadRemap = Object.prototype.hasOwnProperty.call(p.keymap, slot);
+        const hadMacro = Object.prototype.hasOwnProperty.call(p.macroBindings ?? {}, slot);
         const nextKeymap = { ...p.keymap };
         delete nextKeymap[slot];
+        const nextMacroBindings = { ...(p.macroBindings ?? {}) };
+        delete nextMacroBindings[slot];
         const nextDks = { ...p.dks, [slot]: { raw: hex } };
         const compiled = dks.compileDks(nextDks);
         p.keymap = nextKeymap;
+        p.macroBindings = nextMacroBindings;
         p.dks = nextDks;
         saveStore(store);
         const upload = rest.includes("--upload");
@@ -868,6 +1092,7 @@ async function main() {
           raw: true,
           bytes: 50,
           replacedRemap: hadRemap,
+          replacedMacro: hadMacro,
           note: "stored raw payload; use `dks upload` (or --upload) to apply",
         };
         if (upload) {
@@ -974,6 +1199,364 @@ async function main() {
       break;
     }
 
+    case "macro": {
+      const store = loadStore();
+      const sub = args[0];
+      const { profile, args: rest } = takeProfile(args.slice(1), store);
+      const p = store.profiles[profile];
+      const { flags, steps, positional } = macroParseFlags(rest);
+      const modeFlag = (value, fallback = 0) => {
+        try {
+          return macroLib.macroModeFrom(value ?? fallback);
+        } catch (e) {
+          fail(e.message);
+        }
+      };
+      const repeatFlag = (value, fallback = 1) => {
+        const n = Number(value ?? fallback);
+        if (!Number.isInteger(n) || n < 1 || n > 255) fail("play number must be 1..255");
+        return n;
+      };
+
+      if (sub === "list") {
+        out({
+          profile,
+          macros: (p.macros ?? []).map((m) => macroSummaryObject(p, m)),
+          bindings: Object.entries(p.macroBindings ?? {})
+            .sort((a, b) => Number(a[0]) - Number(b[0]))
+            .map(([slot, b]) => macroBindingLine(Number(slot), b, p)),
+        });
+      } else if (sub === "show") {
+        const ref = positional[0];
+        if (!ref) fail("macro show NAME|ID [--json]");
+        const m = macroResolve(p, ref);
+        if (flags["--json"]) {
+          console.log(JSON.stringify(m, null, 2));
+        } else {
+          const events = m.raw ? [] : (m.events ?? []);
+          out({
+            profile,
+            id: m.id,
+            name: m.name,
+            raw: m.raw ? `${m.raw.length / 2} bytes` : undefined,
+            durationMs: m.raw ? null : macroLib.macroDurationMs(events),
+            steps: m.raw ? undefined : events.map((raw, i) => {
+              const e = macroLib.normalizeMacroEvent(raw);
+              return {
+                n: i + 1,
+                waitMs: e.waitMs,
+                action: macroLib.macroEventLabel(e),
+                delayAfterMs: i + 1 < events.length
+                  ? macroLib.normalizeMacroEvent(events[i + 1]).waitMs
+                  : 0,
+                ...(e.mark !== undefined ? { mark: e.mark } : {}),
+              };
+            }),
+            bound: macroBindingsFor(p, m.id).map(([slot, b]) =>
+              macroBindingLine(Number(slot), b, p)
+            ),
+          });
+        }
+      } else if (sub === "new") {
+        const nameArg = positional[0];
+        if (!nameArg) fail("macro new NAME");
+        const name = macroCheckName(p, nameArg);
+        const m = { id: macroUniqueId(p), name, events: [] };
+        p.macros.push(m);
+        saveStore(store);
+        out({
+          profile,
+          created: true,
+          ...macroSummaryObject(p, m),
+          note: "empty macro; use `macro define NAME --steps ...` or import JSON",
+        });
+      } else if (sub === "define") {
+        const nameArg = positional[0];
+        if (!nameArg) {
+          fail("macro define NAME [--steps \"SPEC ...\"] [--step SPEC] [--file FILE.json] [--raw HEX]");
+        }
+        const existing = (p.macros ?? []).find(
+          (m) => String(m.name ?? "").toLowerCase() === nameArg.toLowerCase()
+        );
+        const name = existing ? existing.name : macroCheckName(p, nameArg);
+        const m = existing ?? { id: macroUniqueId(p), name, events: [] };
+        const raw = flags["--raw"];
+        const file = flags["--file"];
+        if (raw !== undefined && (file !== undefined || steps.length)) {
+          fail("macro define: use either --raw, or --file/--steps — not both");
+        }
+        if (file !== undefined && steps.length) {
+          fail("macro define: use either --file or --steps — not both");
+        }
+        if (raw !== undefined) {
+          m.raw = macroRawOrFail(raw, name);
+          delete m.events;
+        } else if (file !== undefined) {
+          const data = macroReadJsonFile(file);
+          if (!data || typeof data !== "object" || Array.isArray(data)) {
+            fail("macro define --file must contain one macro object");
+          }
+          if (data.raw !== undefined) {
+            m.raw = macroRawOrFail(data.raw, name);
+            delete m.events;
+          } else {
+            m.events = macroNormalizeEvents(data.events ?? []);
+            delete m.raw;
+          }
+        } else if (steps.length) {
+          m.events = macroStepsFromSpec(steps.join(" "));
+          macroValidateOrFail(m.events);
+          delete m.raw;
+        } else if (!existing) {
+          m.events = [];
+        }
+        if (!existing) p.macros.push(m);
+        try {
+          macroLib.compileMacroBindings(p.macroBindings, p.macros);
+        } catch (e) {
+          fail(e.message);
+        }
+        saveStore(store);
+        out({
+          profile,
+          stored: true,
+          ...macroSummaryObject(p, m),
+          note: "use `macro bind KEY NAME` then `macro upload`",
+        });
+      } else if (sub === "import") {
+        const file = positional[0];
+        if (!file) fail("macro import FILE.json [--name NAME]");
+        const data = macroReadJsonFile(file);
+        let incoming = [];
+        let bindings = null;
+        if (Array.isArray(data)) {
+          incoming = data;
+        } else if (data && Array.isArray(data.macros)) {
+          incoming = data.macros;
+          bindings = data.macroBindings ?? null;
+        } else if (data && Array.isArray(data.profiles)) {
+          const idx = Math.min(PROFILE_COUNT - 1, Math.max(0, data.current | 0));
+          incoming = data.profiles[idx]?.macros ?? [];
+          bindings = data.profiles[idx]?.macroBindings ?? null;
+        } else if (data && typeof data === "object" &&
+                   (Array.isArray(data.events) || data.raw !== undefined)) {
+          incoming = [data];
+        } else {
+          fail("macro import: expected a macro, an array, {macros}, or a profile store");
+        }
+        if (!incoming.length) fail(`macro import: no macros in ${file}`);
+        const nameOverride = flags["--name"] ?? null;
+        if (nameOverride && incoming.length !== 1) {
+          fail("macro import: --name only works with a single macro");
+        }
+        const imported = incoming.map((raw) =>
+          macroApplyImported(p, raw, { nameOverride })
+        );
+        const idMap = new Map();
+        incoming.forEach((raw, i) => {
+          if (raw?.id !== undefined) idMap.set(String(raw.id), imported[i].id);
+        });
+        if (bindings && typeof bindings === "object" && !Array.isArray(bindings)) {
+          for (const [slotStr, rawBinding] of Object.entries(bindings)) {
+            const slot = Number(slotStr);
+            if (!Number.isInteger(slot) || slot < 0 || slot >= 132) {
+              fail(`macro import: bad binding slot ${slotStr}`);
+            }
+            if (slot === keymap.FN_SLOT) fail("macro import: the Fn key cannot be a macro trigger");
+            if (!keymap.PHYSICAL_KEYS.some(([s]) => s === slot)) {
+              fail(`macro import: slot ${slot} is not a physical key`);
+            }
+            let binding = rawBinding;
+            if (binding && typeof binding === "object" && idMap.has(String(binding.macro))) {
+              binding = { ...binding, macro: idMap.get(String(binding.macro)) };
+            }
+            p.macroBindings[slot] = binding;
+            delete p.keymap[slot];
+            delete p.dks[slot];
+          }
+        }
+        try {
+          macroLib.compileMacroBindings(p.macroBindings, p.macros);
+        } catch (e) {
+          fail(e.message);
+        }
+        saveStore(store);
+        out({
+          profile,
+          imported: imported.map((m) => macroSummaryObject(p, m)),
+          note: "stored; use `macro upload` to push",
+        });
+      } else if (sub === "export") {
+        const all = !!flags["--all"];
+        const ref = all ? null : positional[0];
+        const file = all ? positional[0] : positional[1];
+        let data;
+        if (all) {
+          data = { version: 1, macros: p.macros ?? [] };
+        } else {
+          if (!ref) fail("macro export NAME|ID [FILE] (or --all [FILE])");
+          const m = macroResolve(p, ref);
+          data = {
+            id: m.id,
+            name: m.name,
+            ...(m.raw !== undefined ? { raw: m.raw } : { events: m.events ?? [] }),
+          };
+        }
+        const json = JSON.stringify(data, null, 2) + "\n";
+        if (file) {
+          fs.writeFileSync(file, json);
+          out({ profile, exported: file, bytes: json.length });
+        } else {
+          console.log(json.trimEnd());
+        }
+      } else if (sub === "rename") {
+        const ref = positional[0];
+        const newName = positional[1];
+        if (!ref || !newName) fail("macro rename NAME|ID NEWNAME");
+        const m = macroResolve(p, ref);
+        m.name = macroCheckName(p, newName, m.id);
+        saveStore(store);
+        out({ profile, renamed: { id: m.id, name: m.name } });
+      } else if (sub === "delete") {
+        const ref = positional[0];
+        if (!ref) fail("macro delete NAME|ID");
+        const m = macroResolve(p, ref);
+        p.macros = (p.macros ?? []).filter((x) => String(x.id) !== String(m.id));
+        for (const [slot, b] of Object.entries(p.macroBindings ?? {})) {
+          const id = typeof b === "string" ? b : b?.macro;
+          if (String(id) === String(m.id)) delete p.macroBindings[slot];
+        }
+        saveStore(store);
+        out({ profile, deleted: m.name, id: m.id });
+      } else if (sub === "bind") {
+        const keyName = positional[0];
+        const ref = positional[1];
+        if (!keyName || !ref) {
+          fail("macro bind KEY NAME|ID [--mode once|multiple|continuous|hold] [--repeat N] [--upload]");
+        }
+        const slot = slotFromName(keyName);
+        if (slot === undefined) fail(`macro bind: "${keyName}" is not a physical key`);
+        const m = macroResolve(p, ref);
+        const existing = p.macroBindings[slot];
+        const mode = modeFlag(
+          flags["--mode"],
+          existing ? (typeof existing === "string" ? 0 : existing.mode ?? 0) : 0
+        );
+        const repeat = repeatFlag(
+          flags["--repeat"],
+          existing ? (typeof existing === "string" ? 1 : existing.repeat ?? 1) : 1
+        );
+        const hadRemap = Object.prototype.hasOwnProperty.call(p.keymap, slot);
+        const hadDks = Object.prototype.hasOwnProperty.call(p.dks, slot);
+        delete p.keymap[slot];
+        delete p.dks[slot];
+        p.macroBindings[slot] = { macro: m.id, mode, repeat };
+        try {
+          macroLib.compileMacroBindings(p.macroBindings, p.macros);
+        } catch (e) {
+          fail(e.message);
+        }
+        saveStore(store);
+        const summary = {
+          profile,
+          key: keyName,
+          slot,
+          macro: { id: m.id, name: m.name },
+          binding: macroLib.macroBindingSummary({ mode, repeat }),
+          replacedRemap: hadRemap,
+          replacedDks: hadDks,
+          note: "stored; use `macro upload` (or --upload) to apply",
+        };
+        if (flags["--upload"]) {
+          out({
+            ...summary,
+            ...(await uploadProfile(profile, store, {
+              dksOrder: flags["--banks-after"] ? "after" : "inline",
+            })),
+          });
+        } else {
+          out(summary);
+        }
+      } else if (sub === "unbind") {
+        const keyName = positional[0];
+        if (!keyName) fail("macro unbind KEY");
+        const slot = slotFromName(keyName);
+        if (slot === undefined) fail(`macro unbind: "${keyName}" is not a physical key`);
+        if (p.macroBindings[slot] === undefined) fail(`${keyName} has no macro binding`);
+        delete p.macroBindings[slot];
+        saveStore(store);
+        out({ profile, key: keyName, slot, unbound: true });
+      } else if (sub === "bindings") {
+        out({
+          profile,
+          bindings: Object.entries(p.macroBindings ?? {})
+            .sort((a, b) => Number(a[0]) - Number(b[0]))
+            .map(([slot, b]) => macroBindingLine(Number(slot), b, p)),
+        });
+      } else if (sub === "dump") {
+        const ref = positional[0];
+        if (!ref) fail("macro dump NAME|ID");
+        const m = macroResolve(p, ref);
+        const bound = macroBindingsFor(p, m.id);
+        const firstSlot = bound[0] ? Number(bound[0][0]) : null;
+        const binding = firstSlot !== null ? p.macroBindings[firstSlot] : null;
+        const mode = binding
+          ? macroLib.macroModeFrom(typeof binding === "string" ? 0 : binding.mode ?? 0)
+          : 0;
+        const repeat = binding
+          ? Number(typeof binding === "string" ? 1 : binding.repeat ?? 1)
+          : 1;
+        let index = 0;
+        if (binding) {
+          const compiled = macroLib.compileMacroBindings(p.macroBindings, p.macros);
+          index = compiled.entries[firstSlot] ?? 0;
+        }
+        const slotPayload = m.raw !== undefined
+          ? Buffer.from(m.raw, "hex")
+          : macroLib.buildMacroSlot({ mode, repeat, events: m.events ?? [] });
+        const frames = [];
+        for (let pkt = 0; pkt < 5; pkt++) {
+          const off = pkt * 58;
+          const len = Math.min(58, macroLib.MACRO_SLOT_BYTES - off);
+          const f = Buffer.alloc(64);
+          f[0] = 1;
+          f[1] = CMD.SENIOR_KEY;
+          f[2] = index;
+          f[3] = 0;
+          f[4] = pkt;
+          f[5] = len;
+          slotPayload.copy(f, 6, off, off + len);
+          frames.push(f.toString("hex"));
+        }
+        console.log(JSON.stringify({
+          profile,
+          macro: { id: m.id, name: m.name },
+          binding: binding
+            ? `${macroBindingLine(firstSlot, binding, p)} bank#${index}`
+            : "(unbound; bank#0 defaults)",
+          keymapEntry: firstSlot !== null
+            ? Buffer.from([
+                macroLib.MACRO_ENTRY,
+                keymap.PHYSICAL_KEYS.find(([s]) => s === firstSlot)?.[1] ?? 0,
+                index,
+                0,
+              ]).toString("hex")
+            : undefined,
+          slot: slotPayload.toString("hex"),
+          frames,
+          parsed: m.raw !== undefined ? undefined
+            : macroLib.parseMacroSlot(slotPayload),
+        }, null, 2));
+      } else if (sub === "upload") {
+        out(await uploadProfile(profile, store, {
+          dksOrder: flags["--banks-after"] ? "after" : "inline",
+        }));
+      } else {
+        fail("macro: unknown subcommand (list|show|new|define|import|export|rename|delete|bind|unbind|bindings|dump|upload)");
+      }
+      break;
+    }
+
     case "profile": {
       const store = loadStore();
       const sub = args[0];
@@ -983,7 +1566,9 @@ async function main() {
             ([slot, kc]) => `${keymap.SLOT_NAME[slot]} -> ${keymap.targetLabel(kc)}`
           );
           const dksN = Object.keys(store.profiles[i].dks).length;
-          console.log(`  profile ${i}${i === store.current ? " *" : ""}: remaps=${remaps.length ? remaps.join(", ") : "(none)"} dks=${dksN}`);
+          const macroN = Object.keys(store.profiles[i].macroBindings ?? {}).length;
+          const macroLibN = (store.profiles[i].macros ?? []).length;
+          console.log(`  profile ${i}${i === store.current ? " *" : ""}: remaps=${remaps.length ? remaps.join(", ") : "(none)"} dks=${dksN} macros=${macroLibN} bound=${macroN}`);
         }
         out({ current: store.current });
       } else if (sub === "use") {

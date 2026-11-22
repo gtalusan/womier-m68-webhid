@@ -23,8 +23,8 @@ WebHID:
   (keys, F-row, nav, mods, media, mouse) or click a second cap to
   swap; staged per profile, upload replays the app's byte-verified
   Download sequence
-- **Profiles as tabs** — each profile holds its own keymap *and*
-  light settings; export/import the store as JSON, or import the
+- **Profiles as tabs** — each profile holds its own keymap, light settings
+  and named macro library; export/import the store as JSON, or import the
   vendor app's Profile XML. On connect the app selects the first
   profile whose light matches the keyboard; if none matches it uses
   Profile 1 and says so, so a dump can't silently clobber another
@@ -37,6 +37,13 @@ WebHID:
   a tap (same-key reuse after a 3-ended bar, no interval at stages 1–2,
   final event, etc.). Uploads include the 0x22 store inline with the
   keymap, matching the vendor compiler.
+- **Macros** — a per-profile named macro library with a **Macro recorder**
+  button next to Simulator: record keys and LMB/RMB/MMB clicks with ms
+  timings, then drag/reorder steps and fine-tune waits and holds. Keys →
+  Macros is the per-key assignment dropdown plus the vendor's four play
+  types (Play once, Play multiple times with a Play Number, Continuous
+  on/off, While pressed). Uploads include the 0x19 macro bank inline with
+  the keymap. Recordings persist in localStorage with the profile.
 - **Press-driven effects actually react to typing** — Reactive, Ripple,
   Cross, Fireworks, Speed Respond light up from keypresses on the page
   itself
@@ -134,6 +141,37 @@ profile's Senior Key store; the 0x22 frames are sent inline with the
 keymap, matching the vendor compiler (notes/19). Open verification items
 are tracked in notes/20.
 
+**Macros** — a named, per-profile library; the play mode and Play Number
+belong to the *key binding*, matching the vendor's key item (`mode` /
+`repeatNum`), while the macro itself is just name + events (notes/15).
+Steps are `[waitMs@]KEY+/-` or `LMB/RMB/MMB+/-`:
+
+```
+# Define a macro from the captured 30-event example (wait is before the step)
+./tools/vm-run.sh macro define "AB shift clicks" \
+  --steps "A+ 94@A- 1719@B+ 94@B- 5109@LShift+ 16@A+ 109@A- \
+           2688@C+ 125@C- 2187@LShift- 4531@LMB+ 188@LMB- ..." --profile 0
+
+# Bind it to W; four play types: once, multiple (with --repeat N),
+# continuous on/off, while pressed
+./tools/vm-run.sh macro bind W "AB shift clicks" --mode multiple --repeat 57 --profile 0 --upload
+
+./tools/vm-run.sh macro list --profile 0
+./tools/vm-run.sh macro show "AB shift clicks" --profile 0
+./tools/vm-run.sh macro bindings --profile 0
+./tools/vm-run.sh macro dump "AB shift clicks" --profile 0   # 0x19 slot + five frames
+./tools/vm-run.sh macro unbind W --profile 0
+./tools/vm-run.sh macro export --all macros.json --profile 0
+./tools/vm-run.sh macro import macros.json --profile 0
+```
+
+`macro import` accepts one macro, an array, `{macros}`, or a full profile
+store — including the web app's JSON export, so a macro recorded in the
+browser can be uploaded from the VM. `macro define --raw <512-hex>` stores
+a literal 256-byte 0x19 slot for probe/replay. Macros are sent as the
+0x19 bank inline with the keymap; unused slots are zero-filled, then the
+DKS store is cleared (notes/15).
+
 To watch what the OS receives while testing, run this in a second
 terminal (needs sudo in the VM):
 
@@ -218,12 +256,13 @@ Full method, disassembly, and caveats: **notes/18**.
 - [12 — Keymap CLI: feasibility plan + implementation log](notes/12-keymap-cli-plan.md)
 - [13 — Web app: faithful render + remap UI](notes/13-webapp-faithful-render.md)
 - [14 — Keymap entry encodings: all operateTypes](notes/14-keymap-entry-encodings.md)
-- [15 — Macros plan](notes/15-macros-plan.md)
+- [15 — Macros: verified wire format, recorder + CLI](notes/15-macros-plan.md)
 - [16 — Polling/report rate (0x21 sub 9)](notes/16-polling-rate.md)
 - [17 — HE tuning: sensitivity + debounce](notes/17-he-tuning.md)
 - [18 — Win32 target & WinDbg capture method](notes/18-win32-windbg-capture.md)
 - [19 — Senior Keys (DKS/MT/TGL): model, wire format, behavior engine](notes/19-dks.md)
 - [20 — TODO / unimplemented](notes/20-todo-unimplemented.md)
+- [21 — Text/emoji key bindings: host-side only](notes/21-text-host-actions.md)
 
 ## Software
 

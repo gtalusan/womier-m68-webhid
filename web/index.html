@@ -73,6 +73,7 @@
     --accent: #ff8f1f;      /* app's rgb(255,143,31) */
     --ok: #4fd07a;
     --warn: #ffb454;
+    --macro: #c77dff;       /* macro library / recorder marks */
     --font-display: "Chakra Petch", "Avenir Next Condensed", sans-serif;
     --font-body: "Inter", system-ui, sans-serif;
     --font-data: "IBM Plex Mono", ui-monospace, monospace;
@@ -253,6 +254,208 @@
   .advanced-preview .warn { color: var(--warn); }
   .advanced-preview .ok { color: var(--ok); }
   .advanced-picker { margin-top: 12px; }
+
+  /* --- macros: named library, recorder, drag-to-bind timeline --- */
+  .key.macro .face { outline: 1px dashed var(--macro); outline-offset: 1px; }
+  .key.macro.macro-uploaded .face { outline: 1px solid var(--ok); }
+  .key.macro-sel .face { outline: 2px solid var(--macro); outline-offset: 1px; }
+  .macro-list { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+  .macro-item {
+    display: flex; align-items: center; gap: 8px; cursor: pointer;
+    border: 1px solid var(--frame); border-radius: 8px; padding: 6px 8px;
+    background: var(--bg-3);
+  }
+  .macro-item.sel { border-color: var(--macro); }
+  .macro-item .body { flex: 1; min-width: 0; }
+  .macro-item .name { display: block; font-size: 0.75rem; color: var(--fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .macro-item .meta { display: block; font-size: 0.63rem; color: var(--fg-dim); }
+  .macro-item .badge {
+    flex: none; font: 600 0.6rem var(--font-data); color: var(--macro);
+    border: 1px solid var(--macro); border-radius: 999px; padding: 1px 6px;
+  }
+  .macro-item .x {
+    appearance: none; flex: none; cursor: pointer;
+    font: 600 0.72rem var(--font-body);
+    background: transparent; color: var(--fg-dim);
+    border: 1px solid var(--frame); border-radius: 4px; padding: 0 6px;
+  }
+  .macro-item .x:hover { color: var(--warn); border-color: var(--warn); }
+  .macro-empty { font-size: 0.72rem; color: var(--fg-dim); padding: 6px 2px; }
+  .macro-steps { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+  .macro-step {
+    display: flex; align-items: center; gap: 6px; position: relative;
+    border: 1px solid var(--frame); border-radius: 8px; padding: 5px 7px;
+    background: var(--bg-3);
+  }
+  .macro-step.held { border-style: dashed; border-color: color-mix(in srgb, var(--macro) 55%, var(--frame)); }
+  .macro-step.dragging { opacity: 0.4; }
+  .macro-step.drop-before::before,
+  .macro-step.drop-after::after {
+    content: ""; position: absolute; left: 4px; right: 4px; height: 2px;
+    background: var(--macro); border-radius: 2px;
+  }
+  .macro-step.drop-before::before { top: -4px; }
+  .macro-step.drop-after::after { bottom: -4px; }
+  .macro-step .grip {
+    cursor: grab; color: var(--fg-dim); user-select: none;
+    font-size: 0.78rem; padding: 2px 3px;
+    /* right-hand move handle, held clear of the delete button */
+    margin-left: 8px; margin-right: 8px;
+  }
+  .macro-step.held .grip { cursor: not-allowed; opacity: 0.45; }
+  .macro-step .act { flex: 1; font: 500 0.72rem var(--font-data); color: var(--fg); min-width: 0; }
+  .macro-step .act small { display: block; font: 400 0.6rem var(--font-body); color: var(--fg-dim); }
+  .macro-step .start, .macro-step .hold {
+    font: 500 0.68rem var(--font-data); text-align: right;
+    font-variant-numeric: tabular-nums;
+    background: var(--bg-2); color: var(--fg); border: 1px solid var(--frame);
+    border-radius: 5px; padding: 2px 4px;
+  }
+  .macro-step .start { width: 5.4em; }
+  .macro-step .hold { width: 4.6em; }
+  .macro-step .unit { font-size: 0.6rem; color: var(--fg-dim); }
+  .macro-step .x {
+    appearance: none; cursor: pointer; font: 600 0.7rem var(--font-body);
+    background: transparent; color: var(--fg-dim); border: 1px solid var(--frame);
+    border-radius: 4px; padding: 0 5px;
+  }
+  .macro-step .x:hover { color: var(--warn); border-color: var(--warn); }
+  .macro-name-input {
+    flex: 1; font: 500 0.74rem var(--font-body); background: var(--bg-3);
+    color: var(--fg); border: 1px solid var(--frame); border-radius: 6px; padding: 4px 8px;
+  }
+  .macro-bind-list { display: flex; flex-direction: column; gap: 4px; }
+  .macro-bind-row {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    font-size: 0.68rem; color: var(--fg-dim); padding: 3px 0;
+  }
+  .macro-bind-row b { font: 500 0.7rem var(--font-data); color: var(--fg); }
+  .macro-bind-row select, .macro-bind-row input {
+    font: 500 0.66rem var(--font-data); background: var(--bg-2); color: var(--fg);
+    border: 1px solid var(--frame); border-radius: 5px; padding: 2px 4px;
+  }
+  .macro-bind-row input { width: 4em; text-align: right; }
+  #macro-record {
+    font: 600 0.74rem var(--font-body); cursor: pointer;
+    background: var(--bg-3); color: var(--warn); border: 1px solid var(--warn);
+    border-radius: 6px; padding: 5px 12px;
+  }
+  #macro-record:hover { background: color-mix(in srgb, var(--warn) 12%, var(--bg-3)); }
+  #macro-upload {
+    font: 500 0.72rem var(--font-body); cursor: pointer;
+    background: var(--bg-3); color: var(--fg); border: 1px solid var(--frame);
+    border-radius: 6px; padding: 5px 12px;
+  }
+  #macro-upload:hover { border-color: var(--ok); }
+  #macro-progress {
+    height: 4px; width: 0; background: var(--ok);
+    border-radius: 2px; margin-top: 8px; transition: width 120ms;
+  }
+  .macro-warn { color: var(--warn); }
+  /* full-page recorder */
+  .rec-overlay {
+    position: fixed; inset: 0; z-index: 1000; display: flex;
+    align-items: center; justify-content: center; padding: 16px;
+    background: rgba(6, 8, 14, 0.84); backdrop-filter: blur(2px);
+  }
+  .rec-overlay[hidden] { display: none; }
+  .rec-card {
+    width: min(620px, 96vw); max-height: 92vh; overflow: auto;
+    background: var(--bg-2); border: 1px solid var(--frame);
+    border-radius: 14px; padding: 16px; box-shadow: 0 18px 60px rgba(0,0,0,.55);
+  }
+  .rec-card.macro-studio { width: min(920px, 96vw); }
+  .rec-head { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; color: var(--fg); }
+  .rec-head b { flex: 1; font-weight: 600; }
+  .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--warn); animation: recpulse 1s ease-in-out infinite; }
+  @keyframes recpulse { 50% { opacity: 0.25; } }
+  .rec-timer { font: 500 0.8rem var(--font-data); color: var(--warn); }
+  .rec-meta { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.68rem; color: var(--fg-dim); margin-top: 8px; }
+  /* event-capacity counter, Twitter-character-counter style */
+  .rec-count {
+    margin-left: auto; color: var(--fg-dim);
+    font: 600 0.7rem var(--font-data); font-variant-numeric: tabular-nums;
+  }
+  .rec-count.near { color: var(--warn); }
+  .rec-count.full { color: var(--accent); }
+  .rec-tail {
+    /* The live tail shows the last 8 events: 8 × 1.55 line-height =
+       8.432rem of text. Size the box to fit all of them plus a 20px
+       gap below the newest key so it never hugs the bottom edge. */
+    margin-top: 10px; height: calc(8.432rem + 36px); overflow: auto;
+    font: 0.68rem/1.55 var(--font-data); color: var(--fg);
+    background: var(--bg-3); border: 1px solid var(--frame);
+    border-radius: 8px; padding: 8px 10px 20px; white-space: pre-wrap;
+  }
+  .rec-tail .t { color: var(--fg-dim); }
+  .rec-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .rec-actions button {
+    font: 500 0.74rem var(--font-body); cursor: pointer;
+    background: var(--bg-3); color: var(--fg); border: 1px solid var(--frame);
+    border-radius: 6px; padding: 5px 12px;
+  }
+  #rec-stop { color: var(--warn); border-color: var(--warn); }
+  #rec-save-btn { color: var(--ok); border-color: var(--ok); }
+  .rec-save-form { margin-top: 14px; border-top: 1px solid var(--frame); padding-top: 12px; }
+  .rec-save-form .row { margin-top: 6px; }
+  .rec-save-form input[type="text"] {
+    flex: 1; font: 500 0.74rem var(--font-body); background: var(--bg-3);
+    color: var(--fg); border: 1px solid var(--frame); border-radius: 6px; padding: 4px 8px;
+  }
+  /* Macro Studio: recorder + named library live next to the profiles, not
+     inside the Keys rail. The Keys → Macros tab is only the per-key
+     "assign macro + play type" editor. */
+  .macro-bar {
+    background: var(--bg-2); border: 1px solid var(--frame);
+    border-radius: 12px; padding: 10px 14px; margin-bottom: 16px;
+  }
+  .macro-bar-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .macro-bar-head h2 {
+    margin: 0; font: 500 0.78rem var(--font-display); letter-spacing: 0.12em;
+    text-transform: uppercase; color: var(--fg);
+  }
+  .macro-bar-body {
+    display: grid; grid-template-columns: minmax(220px, 300px) 1fr;
+    gap: 14px; margin-top: 10px;
+  }
+  @media (max-width: 800px) { .macro-bar-body { grid-template-columns: 1fr; } }
+  .macro-library { min-width: 0; }
+  .macro-bar-body #macro-detail { min-width: 0; }
+  .key.macro-key-sel .face { outline: 2px solid var(--warn); outline-offset: 1px; }
+  #macro-assign {
+    flex: 1; min-width: 0; font: 500 0.72rem var(--font-body);
+    background: var(--bg-3); color: var(--fg); border: 1px solid var(--frame);
+    border-radius: 6px; padding: 4px 6px;
+  }
+  #macro-assign:disabled { opacity: 0.5; }
+  #macro-number {
+    width: 5em; font: 500 0.7rem var(--font-data); background: var(--bg-3);
+    color: var(--fg); border: 1px solid var(--frame); border-radius: 5px;
+    padding: 3px 5px; text-align: right;
+  }
+  /* The four play types share the row with the label: four equal columns,
+     short labels, all on one line at the rail's fixed width. */
+  #macro-type-row > label { flex: none; }
+  #macro-types {
+    flex: 1; display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px; flex-wrap: nowrap;
+  }
+  #macro-types .dir { font-size: 0.66rem; padding: 3px 4px; text-align: center; }
+  #macro-types .dir:disabled { opacity: 0.4; cursor: default; }
+  #macro-edit, #macro-unbind {
+    font: 500 0.72rem var(--font-body); cursor: pointer;
+    background: var(--bg-3); color: var(--fg); border: 1px solid var(--frame);
+    border-radius: 6px; padding: 5px 12px;
+  }
+  #macro-edit:hover { border-color: var(--macro); }
+  #macro-unbind:hover { border-color: var(--warn); }
+  #macro-edit:disabled, #macro-unbind:disabled { opacity: 0.45; cursor: default; }
+  #macro-bind-note { color: var(--fg-dim); }
+  #rec-close { margin-left: auto; }
+  #rec-title { flex: 1; }
+  .macro-studio .macro-bar-body { margin-top: 12px; }
+  .macro-studio #macro-detail-empty { padding: 14px 4px; }
   /* profile is the main context selector — a full-width tab bar above
      the layout so effects/remaps always read as per-profile settings */
   .profile-bar {
@@ -297,7 +500,8 @@
   .staged .x:hover { color: var(--warn); border-color: var(--warn); }
   #remap-upload, #remap-reset-board, #remap-reset-prof,
   #tune-apply, #tune-apply-all, #tune-reset-key, #tune-reset-all,
-  #advanced-upload, #advanced-remove, #advanced-clear {
+  #advanced-upload, #advanced-remove, #advanced-clear,
+  #macro-import, #macro-export, #macro-remove {
     font: 500 0.72rem var(--font-body); cursor: pointer;
     background: var(--bg-3); color: var(--fg); border: 1px solid var(--frame);
     border-radius: 6px; padding: 5px 12px;
@@ -312,8 +516,10 @@
   #remap-reset-board:hover, #remap-reset-prof:hover { border-color: var(--warn); }
   #advanced-upload:hover { border-color: var(--ok); }
   #advanced-remove:hover, #advanced-clear:hover { border-color: var(--warn); }
+  #macro-import:hover, #macro-export:hover { border-color: var(--macro); }
+  #macro-remove:hover { border-color: var(--warn); }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; }
-  #remap-progress, #advanced-progress {
+  #remap-progress, #advanced-progress, #macro-progress {
     height: 4px; width: 0; background: var(--ok);
     border-radius: 2px; margin-top: 8px; transition: width 120ms;
   }
@@ -451,6 +657,7 @@
     <div class="header-buttons">
       <button type="button" class="chip" id="connect" style="cursor:pointer;background:var(--bg-3);color:var(--fg);">Connect keyboard</button>
       <button type="button" class="chip" id="sim-toggle" style="cursor:pointer;background:var(--bg-3);color:var(--fg);">Simulator</button>
+      <button type="button" class="chip" id="macro-open" style="cursor:pointer;background:var(--bg-3);color:var(--fg);" title="Record, name and fine-tune macros for the current profile">Macro recorder</button>
     </div>
   </header>
 
@@ -526,6 +733,7 @@
             <button type="button" class="dir sel" data-mode="remap">Remap</button>
             <button type="button" class="dir" data-mode="tune">Tune</button>
             <button type="button" class="dir" data-mode="advanced">Advanced</button>
+            <button type="button" class="dir" data-mode="macro">Macros</button>
           </div>
         </div>
         <div id="remap-tab">
@@ -542,9 +750,9 @@
             <div class="staged" id="remap-staged">(none)</div>
           </div>
           <div class="actions">
-            <button id="remap-upload" type="button" title="Write this profile's remapped keymap and Advanced Key store to the board">Upload keymap + Advanced keys</button>
+            <button id="remap-upload" type="button" title="Write this profile's remapped keymap and Advanced Key store to the board">Upload all</button>
             <button id="remap-reset-board" type="button" title="Write the stock keymap and zero Advanced store to the board, and clear this profile's remaps and bindings">Restore stock keymap</button>
-            <button id="remap-reset-prof" type="button" title="Clear this profile’s staged remaps locally (no board write)">Clear profile remaps</button>
+            <button id="remap-reset-prof" type="button" title="Clear this profile’s staged remaps locally (no board write)">Clear remaps</button>
           </div>
           <div class="progress" id="remap-progress" hidden></div>
           <div class="note" id="remap-note"></div>
@@ -570,10 +778,10 @@
             <span class="val" id="tune-release-v">0.1 mm</span>
           </div>
           <div class="actions">
-            <button id="tune-apply" type="button" disabled>Apply to key</button>
-            <button id="tune-apply-all" type="button" disabled>Apply to all keys</button>
-            <button id="tune-reset-key" type="button" disabled>Reset key to default</button>
-            <button id="tune-reset-all" type="button" disabled>Reset all sensitivity</button>
+            <button id="tune-apply" type="button" disabled title="Apply these sensitivity values to the selected key">Apply</button>
+            <button id="tune-apply-all" type="button" disabled title="Apply these sensitivity values to all keys">Apply to all</button>
+            <button id="tune-reset-key" type="button" disabled title="Reset the selected key's sensitivity to the default">Reset key</button>
+            <button id="tune-reset-all" type="button" disabled title="Reset every key's sensitivity to the default">Reset all</button>
           </div>
           <div class="note" id="tune-note"></div>
           <div class="note" id="tune-hint">board-side per-key setting · not stored in the profile JSON</div>
@@ -582,9 +790,9 @@
           <div class="row">
             <label>Mode</label>
             <div class="dirs" id="advanced-modes">
-              <button type="button" class="dir sel" data-advanced-mode="1">Dynamic Keystroke</button>
-              <button type="button" class="dir" data-advanced-mode="2">Mod-Tap</button>
-              <button type="button" class="dir" data-advanced-mode="3">Toggle</button>
+              <button type="button" class="dir sel" data-advanced-mode="1" title="DKS · Dynamic Keystroke — up to 4 actions at different press/release depths. Each action is one key + up to 2 modifiers.">Dynamic Keystroke</button>
+              <button type="button" class="dir" data-advanced-mode="2" title="MT · Mod-Tap — tap sends one action, holding sends another (hold time is adjustable). Each action is one key + up to 2 modifiers.">Mod-Tap</button>
+              <button type="button" class="dir" data-advanced-mode="3" title="TGL · Toggle — each press switches its action on or off. Each action is one key + up to 2 modifiers.">Toggle</button>
             </div>
           </div>
           <div class="row">
@@ -600,13 +808,44 @@
             <div class="staged" id="advanced-staged">(none)</div>
           </div>
           <div class="actions">
-            <button id="advanced-upload" type="button" title="Write this profile's keymap and Advanced Key store to the board">Upload keymap + Advanced keys</button>
+            <button id="advanced-upload" type="button" title="Write this profile's keymap and Advanced Key store to the board">Upload all</button>
             <button id="advanced-remove" type="button" disabled>Remove binding</button>
-            <button id="advanced-clear" type="button" disabled>Clear profile bindings</button>
+            <button id="advanced-clear" type="button" disabled title="Clear this profile's staged Advanced Key bindings locally">Clear bindings</button>
           </div>
           <div id="advanced-progress" hidden></div>
           <div class="note" id="advanced-note"></div>
-          <div class="meta" id="advanced-hint">One key + up to 2 modifiers; two normal keys (W+A) are not representable. OS autorepeat starts after the host's typematic delay.</div>
+        </div>
+        <div id="macro-tab" hidden>
+          <div class="row">
+            <label>Key</label>
+            <span class="sel-label" id="macro-key-label">click a key on the board</span>
+          </div>
+          <div class="row">
+            <label>Macro</label>
+            <select id="macro-assign" disabled></select>
+          </div>
+          <div class="row" id="macro-type-row">
+            <label>Play type</label>
+            <div class="dirs" id="macro-types">
+              <button type="button" class="dir" data-macro-type="0" title="Play once">Once</button>
+              <button type="button" class="dir" data-macro-type="1" title="Play multiple times — set the play number">Multiple</button>
+              <button type="button" class="dir" data-macro-type="2" title="Continuous on/off — press to start, press again to stop">Toggle</button>
+              <button type="button" class="dir" data-macro-type="3" title="While pressed — plays only while the key is held">Hold</button>
+            </div>
+          </div>
+          <div class="row" id="macro-number-row" hidden>
+            <label>Play number</label>
+            <input id="macro-number" type="number" min="1" max="255" value="1" disabled>
+          </div>
+          <div class="note" id="macro-bind-note">click a key on the board to assign a macro</div>
+          <div class="actions">
+            <button id="macro-upload" type="button" title="Write this profile's keymap, macro bank and Advanced Key store to the board">Upload all</button>
+            <button id="macro-edit" type="button" disabled title="Open the Macro Studio for this macro">Edit macro</button>
+            <button id="macro-unbind" type="button" disabled title="Remove the macro from this key">Unbind</button>
+          </div>
+          <div id="macro-progress" hidden></div>
+          <div class="note" id="macro-note"></div>
+          <div class="meta" id="macro-hint">Pick a key on the board, choose a macro, then choose how it plays. Record and edit macros with the Macro recorder button at the top.</div>
         </div>
       </div>
       <div class="panel" id="device-panel">
@@ -646,6 +885,79 @@
     <span>Protocol reverse-engineered from the vendor app and verified on-device.</span>
     <a href="https://github.com/gtalusan/womier-m68-webhid" style="color:var(--accent)">GitHub · womier-m68-webhid</a>
   </footer>
+</div>
+
+<div id="rec-overlay" class="rec-overlay" hidden role="dialog" aria-modal="true" aria-label="Macro Studio">
+  <div class="rec-card macro-studio">
+    <div class="rec-head">
+      <span class="rec-dot" id="rec-dot" hidden></span>
+      <b id="rec-title">Macro Studio</b>
+      <span class="rec-timer" id="rec-time"></span>
+      <button id="rec-close" type="button" class="minibtn" title="Close (discards an un-saved recording)">Close</button>
+    </div>
+    <div class="rec-meta" id="rec-studio-meta">
+      <span id="macro-count">0 macros · 0/10 bound</span>
+      <span>Profile <b id="macro-profile-label">1</b></span>
+    </div>
+
+    <div id="rec-library-view">
+      <div class="actions" style="margin-top: 10px">
+        <button id="macro-record" type="button" title="Record a named macro from key presses and mouse clicks">● Record macro</button>
+        <button id="macro-import" type="button" title="Import a macro/library JSON file">Import JSON</button>
+        <button id="macro-export" type="button" title="Export this profile's macro library as JSON">Export JSON</button>
+        <input type="file" id="macro-file" accept=".json" hidden>
+      </div>
+      <div class="macro-bar-body" style="margin-top: 12px">
+        <div class="macro-library">
+          <div id="macro-list" class="macro-list"></div>
+          <div id="macro-empty" class="macro-empty">No macros in this profile yet — record one or import JSON.</div>
+        </div>
+        <div>
+          <div id="macro-detail" hidden>
+            <div class="row">
+              <label>Name</label>
+              <input id="macro-name" class="macro-name-input" type="text" maxlength="64">
+            </div>
+            <div class="row">
+              <label>Timeline</label>
+              <span class="sel-label" id="macro-timeline-meta"></span>
+            </div>
+            <div id="macro-steps" class="macro-steps"></div>
+            <div class="subhead">Bound keys</div>
+            <div id="macro-binds" class="macro-bind-list"></div>
+            <div class="actions">
+              <button id="macro-remove" type="button">Delete macro</button>
+            </div>
+            <div class="note" id="macro-detail-note"></div>
+          </div>
+          <div id="macro-detail-empty" class="macro-empty">Select a macro to inspect or fine-tune its timeline.</div>
+        </div>
+      </div>
+      <div class="note" id="macro-studio-note"></div>
+    </div>
+
+    <div id="rec-record-view" hidden>
+      <div class="rec-meta">
+        <span id="rec-hint">Press keys or mouse buttons in this window. Esc or Stop ends recording.</span>
+        <span id="rec-count" class="rec-count">0/62 events</span>
+      </div>
+      <div id="rec-tail" class="rec-tail">waiting for the first key…</div>
+      <div class="rec-actions" id="rec-live-actions">
+        <button id="rec-stop" type="button">Stop recording</button>
+      </div>
+      <div id="rec-save-form" class="rec-save-form" hidden>
+        <div class="row">
+          <label>Name</label>
+          <input id="rec-name" type="text" maxlength="64">
+        </div>
+        <div class="rec-actions">
+          <button id="rec-save-btn" type="button">Save macro</button>
+          <button id="rec-discard" type="button">Discard</button>
+        </div>
+        <div class="note" id="rec-note">Saved to this profile. Assign it to a key in Keys → Macros and choose the play type.</div>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -789,7 +1101,7 @@ const REMAP_NAMES = {
   0x18:"U",0x19:"V",0x1a:"W",0x1b:"X",0x1c:"Y",0x1d:"Z",0x1e:"1",0x1f:"2",0x20:"3",0x21:"4",
   0x22:"5",0x23:"6",0x24:"7",0x25:"8",0x26:"9",0x27:"0",0x28:"Enter",0x29:"Esc",0x2a:"Bsp",
   0x2b:"Tab",0x2c:"Space",0x2d:"-",0x2e:"=",0x2f:"[",0x30:"]",0x31:"\\|",0x33:";",0x34:"'",
-  0x36:",",0x37:".",0x38:"/",0x39:"Caps",0x3a:"F1",0x3b:"F2",0x3c:"F3",0x3d:"F4",0x3e:"F5",
+  0x35:"`~",0x36:",",0x37:".",0x38:"/",0x39:"Caps",0x3a:"F1",0x3b:"F2",0x3c:"F3",0x3d:"F4",0x3e:"F5",
   0x3f:"F6",0x40:"F7",0x41:"F8",0x42:"F9",0x43:"F10",0x44:"F11",0x45:"F12",0x46:"PrtSc",
   0x47:"ScrLk",0x48:"Pause",0x49:"Ins",0x4a:"Home",0x4b:"PgUp",0x4c:"Del",0x4d:"End",
   0x4e:"PgDn",0x4f:"Right",0x50:"Left",0x51:"Down",0x52:"Up",0x53:"NumLock",0x54:"Num /",
@@ -852,6 +1164,9 @@ function applyRemaps(base, overrides) {
   return map;
 }
 const RM_STORE_KEY = "m68remap";
+function emptyProfile() {
+  return { keymap: {}, dks: {}, macros: [], macroBindings: {}, light: null };
+}
 function rmLoad() {
   try {
     const s = JSON.parse(localStorage.getItem(RM_STORE_KEY));
@@ -860,11 +1175,29 @@ function rmLoad() {
              profiles: s.profiles.slice(0, 3).map((p) => ({
                keymap: p?.keymap && typeof p.keymap === "object" ? p.keymap : {},
                dks: p?.dks && typeof p.dks === "object" && !Array.isArray(p.dks) ? p.dks : {},
+               macros: Array.isArray(p?.macros)
+                 ? p.macros.filter((m) => m && typeof m === "object" && !Array.isArray(m))
+                 : [],
+               macroBindings: p?.macroBindings && typeof p.macroBindings === "object" && !Array.isArray(p.macroBindings)
+                 ? p.macroBindings
+                 : {},
                light: p?.light && typeof p.light === "object" ? p.light : null,
              })) };
-  } catch { return { current: 0, profiles: [{ keymap: {}, dks: {}, light: null }, { keymap: {}, dks: {}, light: null }, { keymap: {}, dks: {}, light: null }] }; }
+  } catch {
+    return { current: 0, profiles: [emptyProfile(), emptyProfile(), emptyProfile()] };
+  }
 }
 function rmSave(s) { try { localStorage.setItem(RM_STORE_KEY, JSON.stringify(s)); } catch {} }
+function currentProfile(store) { return store.profiles[store.current]; }
+function macroById(profile, id) {
+  return (profile.macros ?? []).find((m) => String(m.id) === String(id)) ?? null;
+}
+function macroBoundSlots(profile, id) {
+  return Object.entries(profile.macroBindings ?? {})
+    .filter(([, b]) => String(typeof b === "string" ? b : b?.macro) === String(id))
+    .map(([slot]) => Number(slot))
+    .sort((a, b) => a - b);
+}
 let RM = { source: null, uploaded: {}, busy: false };
 function effAction(store, slot) {
   if (store.profiles[store.current].keymap[slot] !== undefined) return store.profiles[store.current].keymap[slot];
@@ -1546,6 +1879,339 @@ function advancedOneLine(binding) {
   return `${advancedModeName(1)} A=${a[0]} B=${a[1]} C=${a[2]} D=${a[3]}${holds.length ? ` holds=${holds.join(",")}` : ""}`;
 }
 
+// ---- macros (wire 0x19): named library, recorder, timeline ----
+// Mirrors packages/protocol/src/macro.js. The web has no build step, so
+// this copy stays deliberately close to the protocol module; the Node
+// tests are the source of truth. A macro definition is just a name +
+// events; play mode / Play Number live on the key binding (vendor model).
+const MACRO_SLOTS = 10;
+const MACRO_SLOT_BYTES = 256;
+const MACRO_MAX_EVENTS = 62;
+const MACRO_MODE = { once: 0, multiple: 1, continuous: 2, hold: 3 };
+const MACRO_MODE_LABEL = [
+  "Play once",
+  "Play multiple times",
+  "Continuous on/off",
+  "While pressed",
+];
+const MACRO_MODE_ALIASES = {
+  once: 0, "play once": 0, one: 0, single: 0, "0": 0,
+  multiple: 1, "multiple times": 1, "play multiple times": 1, loop: 1, "1": 1,
+  continuous: 2, "continuous on/off": 2, "continuous playback on/off": 2,
+  "continous playback on/off": 2, toggle: 2, stop: 2,
+  "press to execute, press again to stop": 2, "2": 2,
+  hold: 3, "while pressed": 3, "play while assigned key is pressed": 3,
+  "press and hold": 3, "press and hold to continue execution": 3, "3": 3,
+};
+const MACRO_MOUSE = { left: 1, right: 2, middle: 4 };
+const MACRO_MOUSE_LABEL = { left: "LMB", right: "RMB", middle: "MMB" };
+// UI state: selected macro, drag-to-bind mode, uploaded marks, recorder.
+const MACRO = {
+  selectedId: null,
+  bindSlot: null,
+  draft: null,
+  uploaded: {},
+  busy: false,
+  recording: false,
+  recLimit: false, // capacity hit: capture stopped, waiting for "Finish & name"
+  recEvents: [],
+  recLastT: null,
+  recStartedT: null,
+  recHeld: new Map(),
+  recMarks: 0,
+  recHeldMark: new Map(),
+  recTimer: null,
+  dragGesture: null,
+};
+
+function macroModeFrom(value) {
+  if (Number.isInteger(value)) {
+    if (value < 0 || value > 3) throw new Error(`play mode must be 0..3, got ${value}`);
+    return value;
+  }
+  const key = String(value ?? "").trim().toLowerCase();
+  if (key === "") return 0;
+  const mode = MACRO_MODE_ALIASES[key];
+  if (mode === undefined) throw new Error(`unknown play mode "${value}"`);
+  return mode;
+}
+function macroModeLabel(mode) {
+  return MACRO_MODE_LABEL[macroModeFrom(mode)] ?? `mode ${mode}`;
+}
+function macroActionOf(e) {
+  if (e.action === "down" || e.action === true || e.down === true) return "down";
+  if (e.action === "up" || e.action === false || e.down === false) return "up";
+  throw new Error("macro event action must be down or up");
+}
+function macroNormalizeEvent(e) {
+  if (!e || typeof e !== "object" || Array.isArray(e)) throw new Error("macro event must be an object");
+  const type = e.type ?? (e.button !== undefined && e.key === undefined ? "mouse" : "key");
+  const action = macroActionOf(e);
+  const waitMs = Number(e.waitMs ?? e.wait ?? 0);
+  if (!Number.isInteger(waitMs) || waitMs < 0 || waitMs > 0xffff) {
+    throw new Error(`wait must be 0..65535 ms, got ${e.waitMs ?? e.wait}`);
+  }
+  let mark;
+  if (e.mark !== undefined) {
+    mark = Number(e.mark);
+    if (!Number.isInteger(mark) || mark < 1) throw new Error(`bad mark ${e.mark}`);
+  }
+  if (type === "key") {
+    const key = Number(e.key ?? e.value);
+    if (!Number.isInteger(key) || key < 0 || key > 0xff) throw new Error(`bad key ${e.key ?? e.value}`);
+    return { type: "key", key, action, waitMs, ...(mark ? { mark } : {}) };
+  }
+  if (type === "mouse") {
+    let button = e.button ?? e.value;
+    if (typeof button === "string") button = MACRO_MOUSE[button.toLowerCase()];
+    if (![1, 2, 4].includes(button)) throw new Error(`bad mouse button ${e.button ?? e.value}`);
+    const name = { 1: "left", 2: "right", 4: "middle" }[button];
+    return { type: "mouse", button: name, action, waitMs, ...(mark ? { mark } : {}) };
+  }
+  throw new Error(`unknown macro event type "${type}"`);
+}
+function macroBuildSlot({ mode = 0, repeat = 1, events = [] } = {}) {
+  const playMode = macroModeFrom(mode);
+  const playNumber = Number(repeat);
+  if (!Number.isInteger(playNumber) || playNumber < 1 || playNumber > 255) {
+    throw new Error(`play number must be 1..255, got ${repeat}`);
+  }
+  if (!Array.isArray(events) || events.length < 1 || events.length > MACRO_MAX_EVENTS) {
+    throw new Error(`a macro needs 1..${MACRO_MAX_EVENTS} events (got ${events.length})`);
+  }
+  const evs = events.map(macroNormalizeEvent);
+  if (evs[0].waitMs !== 0) throw new Error("the first event's wait must be 0");
+  const out = new Uint8Array(MACRO_SLOT_BYTES);
+  out[1] = playMode;
+  out[3] = evs.length * 4;
+  out[5] = playMode === MACRO_MODE.multiple ? playNumber : 1;
+  for (let i = 0; i < evs.length; i++) {
+    const e = evs[i];
+    const value = e.type === "mouse" ? MACRO_MOUSE[e.button] : e.key;
+    const flags = (e.action === "down" ? 0x10 : 0) | (e.type === "mouse" ? 1 : 0);
+    const after = i + 1 < evs.length ? evs[i + 1].waitMs : 0;
+    const off = 8 + i * 4;
+    out[off] = value;
+    out[off + 1] = flags;
+    out[off + 2] = (after >> 8) & 0xff;
+    out[off + 3] = after & 0xff;
+  }
+  return out;
+}
+function macroParseSlot(bytes) {
+  const buf = bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes ?? []);
+  if (buf.length !== MACRO_SLOT_BYTES) throw new Error(`macro slot must be ${MACRO_SLOT_BYTES} bytes`);
+  const warnings = [];
+  const mode = buf[1];
+  if (mode > 3) warnings.push(`unknown play mode ${mode}`);
+  if (buf[3] % 4) warnings.push(`event byte count ${buf[3]} is not a multiple of 4`);
+  const count = Math.min(Math.floor(buf[3] / 4), MACRO_MAX_EVENTS);
+  const events = [];
+  let prev = 0;
+  for (let i = 0; i < count; i++) {
+    const off = 8 + i * 4;
+    const value = buf[off];
+    const flags = buf[off + 1];
+    const after = (buf[off + 2] << 8) | buf[off + 3];
+    const action = flags & 0x10 ? "down" : "up";
+    const waitMs = i === 0 ? 0 : prev;
+    if (flags & 1) {
+      const button = { 1: "left", 2: "right", 4: "middle" }[value];
+      if (!button) warnings.push(`unknown mouse value ${value} at event ${i + 1}`);
+      events.push({ type: "mouse", button: button ?? "left", action, waitMs });
+    } else {
+      events.push({ type: "key", key: value, action, waitMs });
+    }
+    prev = after;
+  }
+  return { mode, repeat: buf[5], events, warnings };
+}
+function macroResolve(profile, ref) {
+  const needle = String(ref ?? "");
+  const byId = (profile.macros ?? []).filter((m) => String(m.id) === needle);
+  if (byId.length === 1) return byId[0];
+  const byName = (profile.macros ?? []).filter((m) => String(m.name ?? "").toLowerCase() === needle.toLowerCase());
+  if (byName.length === 1) return byName[0];
+  if (byName.length > 1) throw new Error(`macro name "${ref}" is ambiguous — use its id`);
+  throw new Error(`macro "${ref}" was not found in this profile`);
+}
+function macroCompileBindings(profile) {
+  const bindings = profile.macroBindings ?? {};
+  const bound = Object.entries(bindings)
+    .map(([slot, binding]) => [Number(slot), binding])
+    .sort((a, b) => a[0] - b[0]);
+  if (bound.length > MACRO_SLOTS) throw new Error(`too many macro bindings (${bound.length}, max ${MACRO_SLOTS})`);
+  const entries = {};
+  const macroIds = [];
+  const slots = Array.from({ length: MACRO_SLOTS }, () => new Uint8Array(MACRO_SLOT_BYTES));
+  let idx = 0;
+  const seen = new Set();
+  for (const [slot, rawBinding] of bound) {
+    const physical = KBD.keys.find((k) => k.slot === slot);
+    if (slot === FN_SLOT) throw new Error("the Fn key is not a macro trigger");
+    if (!physical) throw new Error(`slot ${slot} is not a physical key`);
+    if (seen.has(slot)) throw new Error(`duplicate macro slot ${slot}`);
+    seen.add(slot);
+    const binding = typeof rawBinding === "string"
+      ? { macro: rawBinding, mode: 0, repeat: 1 }
+      : rawBinding ?? {};
+    const ref = binding.macro ?? binding.id ?? binding.name;
+    if (ref === undefined) throw new Error(`macro binding on slot ${slot} has no macro`);
+    const macro = macroResolve(profile, ref);
+    const mode = macroModeFrom(binding.mode ?? 0);
+    const repeat = Number(binding.repeat ?? 1);
+    if (typeof macro.raw === "string") {
+      const hex = macro.raw.replace(/\s+/g, "").toLowerCase();
+      if (!/^[0-9a-f]+$/.test(hex) || hex.length !== MACRO_SLOT_BYTES * 2) {
+        throw new Error(`macro "${macro.name}" raw slot must be 256 bytes`);
+      }
+      slots[idx] = Uint8Array.from(hex.match(/../g).map((b) => parseInt(b, 16)));
+    } else {
+      slots[idx] = macroBuildSlot({ mode, repeat, events: macro.events });
+    }
+    entries[slot] = idx;
+    macroIds[idx] = macro.id ?? macro.name;
+    idx++;
+  }
+  return { entries, slots, macroIds };
+}
+function macroAssignMarks(events) {
+  let next = 1;
+  const active = new Map();
+  return events.map((raw) => {
+    const e = macroNormalizeEvent(raw);
+    const token = e.type === "mouse" ? `m:${e.button}` : `k:${e.key}`;
+    if (e.mark !== undefined) {
+      if (e.action === "down") active.set(token, e.mark);
+      else active.delete(token);
+      return e;
+    }
+    if (e.action === "down") {
+      const mark = next++;
+      active.set(token, mark);
+      return { ...e, mark };
+    }
+    const mark = active.get(token) ?? next++;
+    active.delete(token);
+    return { ...e, mark };
+  });
+}
+/** Group events into vendor-style marks (one recorded gesture each). */
+function macroGestures(events) {
+  const marked = macroAssignMarks(events);
+  const groups = new Map();
+  marked.forEach((e, index) => {
+    if (!groups.has(e.mark)) groups.set(e.mark, { mark: e.mark, indices: [], events: [] });
+    const g = groups.get(e.mark);
+    g.indices.push(index);
+    g.events.push(e);
+  });
+  const gestures = [...groups.values()].sort((a, b) => a.indices[0] - b.indices[0]);
+  for (const g of gestures) {
+    g.first = g.indices[0];
+    g.last = g.indices[g.indices.length - 1];
+    const downs = g.events.filter((e) => e.action === "down");
+    const ups = g.events.filter((e) => e.action === "up");
+    g.down = downs[0] ?? g.events[0];
+    g.up = ups[ups.length - 1] ?? null;
+    g.downIndex = g.down ? g.indices[g.events.indexOf(g.down)] : g.first;
+    g.upIndex = g.up ? g.indices[g.events.lastIndexOf(g.up)] : g.last;
+    g.simple = g.events.length === 2 && g.last === g.first + 1 && !!g.down && !!g.up;
+    g.held = !g.simple && g.last > g.first + 1;
+    g.waitMs = g.down?.waitMs ?? 0;
+    g.holdMs = g.simple && g.up ? g.up.waitMs : marked
+      .slice(g.first + 1, g.last + 1)
+      .reduce((sum, e) => sum + (e.waitMs || 0), 0);
+  }
+  return { marked, gestures };
+}
+function macroValidateEvents(events) {
+  const warnings = [];
+  if (!events.length) warnings.push("no events");
+  if (events.length > MACRO_MAX_EVENTS) warnings.push(`${events.length} events — max ${MACRO_MAX_EVENTS}`);
+  if (events.length && Number(events[0].waitMs) !== 0) warnings.push("first event wait must be 0");
+  const active = new Map();
+  events.forEach((raw, i) => {
+    let e;
+    try { e = macroNormalizeEvent(raw); } catch (err) { warnings.push(`event ${i + 1}: ${err.message}`); return; }
+    const token = e.type === "mouse" ? `m:${e.button}` : `k:${e.key}`;
+    if (e.action === "down") {
+      if (active.has(token)) warnings.push(`event ${i + 1}: ${macroEventLabel(e)} pressed while already down`);
+      active.set(token, i + 1);
+    } else {
+      if (!active.has(token)) warnings.push(`event ${i + 1}: ${macroEventLabel(e)} released without a down`);
+      active.delete(token);
+    }
+  });
+  for (const [token, at] of active) {
+    warnings.push(`${token.startsWith("m:") ? "mouse button" : "key 0x" + token.slice(2)} pressed at event ${at} is never released`);
+  }
+  return warnings;
+}
+function macroDurationMs(events = []) {
+  return events.reduce((sum, e) => sum + (Number(e?.waitMs) || 0), 0);
+}
+function macroKeyLabel(key) {
+  return REMAP_NAMES[key] ?? `0x${Number(key).toString(16).padStart(2, "0")}`;
+}
+function macroEventLabel(e) {
+  const dir = e.action === "down" ? "↓" : "↑";
+  return e.type === "mouse" ? `${MACRO_MOUSE_LABEL[e.button] ?? "M"}${dir}` : `${macroKeyLabel(e.key)}${dir}`;
+}
+function macroEventName(e) {
+  return e.type === "mouse" ? `${MACRO_MOUSE_LABEL[e.button] ?? "Mouse"} button` : macroKeyLabel(e.key);
+}
+function macroBindingSummary(binding = {}) {
+  const mode = macroModeFrom(binding.mode ?? 0);
+  return mode === MACRO_MODE.multiple
+    ? `${macroModeLabel(mode)} ×${Number(binding.repeat ?? 1)}`
+    : macroModeLabel(mode);
+}
+function macroSerializeBinding(binding) {
+  if (!binding) return "";
+  return JSON.stringify({ macro: binding.macro, mode: macroModeFrom(binding.mode ?? 0), repeat: Number(binding.repeat ?? 1) });
+}
+function macroNextId() {
+  return "m" + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+function macroUniqueName(profile, base) {
+  const root = String(base || "Macro").trim() || "Macro";
+  const used = new Set((profile.macros ?? []).map((m) => String(m.name ?? "").toLowerCase()));
+  if (!used.has(root.toLowerCase())) return root;
+  for (let i = 2; ; i++) {
+    const name = `${root} ${i}`;
+    if (!used.has(name.toLowerCase())) return name;
+  }
+}
+function macroProfileSnapshot(profile) {
+  const out = {};
+  for (const [slot, binding] of Object.entries(profile.macroBindings ?? {})) {
+    out[slot] = macroSerializeBinding(typeof binding === "string" ? { macro: binding, mode: 0, repeat: 1 } : binding);
+  }
+  return out;
+}
+
+// Browser KeyboardEvent.code -> HID usage (physical keys; layout-free).
+const CODE_TO_HID = {
+  Escape: 0x29, Backspace: 0x2a, Tab: 0x2b, Enter: 0x28, Space: 0x2c,
+  CapsLock: 0x39, Minus: 0x2d, Equal: 0x2e, BracketLeft: 0x2f,
+  BracketRight: 0x30, Backslash: 0x31, Semicolon: 0x33, Quote: 0x34,
+  Backquote: 0x35, Comma: 0x36, Period: 0x37, Slash: 0x38,
+  ArrowRight: 0x4f, ArrowLeft: 0x50, ArrowDown: 0x51, ArrowUp: 0x52,
+  PrintScreen: 0x46, ScrollLock: 0x47, Pause: 0x48, Insert: 0x49,
+  Home: 0x4a, PageUp: 0x4b, Delete: 0x4c, End: 0x4d, PageDown: 0x4e,
+  NumLock: 0x53, NumpadDivide: 0x54, NumpadMultiply: 0x55,
+  NumpadSubtract: 0x56, NumpadAdd: 0x57, NumpadEnter: 0x58,
+  NumpadDecimal: 0x63, ContextMenu: 0x65, IntlBackslash: 0x64,
+  ControlLeft: 0xe0, ShiftLeft: 0xe1, AltLeft: 0xe2, MetaLeft: 0xe3,
+  ControlRight: 0xe4, ShiftRight: 0xe5, AltRight: 0xe6, MetaRight: 0xe7,
+};
+"ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("").forEach((ch, i) => { CODE_TO_HID["Key" + ch] = 0x04 + i; });
+"1234567890".split("").forEach((ch, i) => { CODE_TO_HID["Digit" + ch] = 0x1e + i; });
+for (let i = 1; i <= 12; i++) CODE_TO_HID["F" + i] = 0x39 + i;
+for (let i = 1; i <= 9; i++) CODE_TO_HID["Numpad" + i] = 0x58 + i;
+CODE_TO_HID.Numpad0 = 0x62;
+
 // ---- key sets from the app's profile XML (Profile2) ----
 const ALPHABET = [[2,1],[2,2],[2,3],[2,4],[2,5],[2,6],[2,7],[2,8],[2,9],[2,10],[2,11],[2,12],[2,14],[3,2],[3,3],[3,4],[3,5],[3,6],[3,7],[3,8],[3,9],[3,10],[3,11],[3,12],[4,2],[4,3],[4,4],[4,5],[4,6],[4,7],[4,8],[4,9],[4,10],[4,11]];
 const WASD = [[2,2],[3,2],[3,3],[3,4],[4,15],[5,14],[5,15],[5,16]];
@@ -1562,6 +2228,7 @@ KEYMAP["ArrowDown"] = [5, 15]; KEYMAP["ArrowRight"] = [5, 16];
 const presses = []; // {r, c, t}
 let lastPressT = 0;
 window.addEventListener("keydown", (e) => {
+  if (MACRO.recording) return; // the macro recorder owns the keyboard
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   const pos = KEYMAP[k];
   if (!pos) return;
@@ -1635,7 +2302,8 @@ async function setDebounce(code) {
 }
 
 // ---- per-key sensitivity (0x21 sub 5 read, 1 apply, 0 reset key, 6 reset all) ----
-let keyMode = "remap"; // "remap" | "tune" | "advanced"
+let keyMode = "remap"; // "remap" | "tune" | "advanced" | "macro"
+let lastKeySlot = null; // last key picked on the board — carried across tabs
 let tuneDefault = 20; // default press/release (0.1 mm → 2.0 mm); refined by sub 4
 const TUNE = {
   slot: null, label: null, row: null, col: null,
@@ -1677,10 +2345,21 @@ function setKeyMode(mode) {
   $("remap-tab").hidden = mode !== "remap";
   $("tune-tab").hidden = mode !== "tune";
   $("advanced-tab").hidden = mode !== "advanced";
+  $("macro-tab").hidden = mode !== "macro";
   for (const el of keyEl.values()) el.classList.remove("sel-source", "tune-sel", "advanced-sel");
+  // Carry the key last picked on the board into the tab you switch to, so
+  // Tune/Advanced/Macros start on the same physical key. Remap is left
+  // alone: a selected source there means "click another key to swap", and
+  // auto-arming that from another tab would make the first click destructive.
+  if (lastKeySlot != null) {
+    if (mode === "tune" && TUNE.slot !== lastKeySlot) tuneCapClick(lastKeySlot);
+    else if (mode === "advanced" && ADVANCED.slot !== lastKeySlot) advancedCapClick(lastKeySlot);
+    else if (mode === "macro" && MACRO.bindSlot !== lastKeySlot) macroCapClick(lastKeySlot);
+  }
   if (mode === "remap") remapRefresh();
   else if (mode === "tune" && TUNE.slot != null) keyEl.get(TUNE.slot)?.classList.add("tune-sel");
   else if (mode === "advanced") { ADVANCED.target = null; ADVANCED.pickerOpen = false; advancedRefresh(); }
+  else if (mode === "macro") { macroRefresh(); }
   tuneUpdateUI();
 }
 function tuneCapClick(slot) {
@@ -1688,6 +2367,7 @@ function tuneCapClick(slot) {
   const k = KBD.keys.find((x) => x.slot === slot);
   if (!k) return;
   TUNE.slot = slot; TUNE.label = k.label;
+  lastKeySlot = slot;
   TUNE.row = Math.floor(slot / 22); TUNE.col = slot % 22;
   TUNE.flag = 0; TUNE.hasData = false;
   TUNE.press = 1; TUNE.release = 1; TUNE.qtPress = 1; TUNE.qtRelease = 1;
@@ -1820,6 +2500,7 @@ async function tuneApplyAll() {
 function boardCapClick(slot) {
   if (keyMode === "tune") tuneCapClick(slot);
   else if (keyMode === "advanced") advancedCapClick(slot);
+  else if (keyMode === "macro") macroCapClick(slot);
   else remapCapClick(slot);
 }
 function resetTune() {
@@ -2320,6 +3001,10 @@ function hydrateProfilesFromDevice() {
   ADVANCED.target = null;
   ADVANCED.pickerOpen = false;
   ADVANCED.uploaded = {};
+  MACRO.selectedId = null;
+  MACRO.bindSlot = null;
+  MACRO.draft = null;
+  MACRO.uploaded = {};
   if (idx !== -1) {
     store.current = idx;
     rmSave(store);
@@ -2351,6 +3036,64 @@ $("tune-apply").addEventListener("click", tuneApply);
 $("tune-apply-all").addEventListener("click", tuneApplyAll);
 $("tune-reset-key").addEventListener("click", tuneResetKey);
 $("tune-reset-all").addEventListener("click", tuneResetAll);
+$("macro-open").addEventListener("click", macroStudioOpen);
+$("macro-record").addEventListener("click", macroRecordStart);
+$("macro-import").addEventListener("click", () => $("macro-file").click());
+$("macro-file").addEventListener("change", async (e) => {
+  const f = e.target.files[0];
+  if (f) macroImportJson(await f.text(), f.name);
+  e.target.value = "";
+});
+$("macro-export").addEventListener("click", macroExportJson);
+$("macro-upload").addEventListener("click", macroUpload);
+$("macro-remove").addEventListener("click", macroDeleteSelected);
+$("macro-name").addEventListener("change", macroRenameSelected);
+$("macro-assign").addEventListener("change", macroAssignChange);
+document.querySelectorAll("#macro-types .dir").forEach((b) => {
+  b.addEventListener("click", () => macroSetType(Number(b.dataset.macroType)));
+});
+$("macro-number").addEventListener("change", (e) => macroSetNumber(e.target.value));
+$("macro-unbind").addEventListener("click", macroUnbindKey);
+$("macro-edit").addEventListener("click", macroEditSelectedMacro);
+$("rec-close").addEventListener("click", macroStudioClose);
+$("rec-stop").addEventListener("mousedown", (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+  if (MACRO.recLimit) macroRecordFinish();
+  else macroRecordStop("stop");
+});
+$("rec-save-btn").addEventListener("click", macroRecordSave);
+$("rec-discard").addEventListener("click", () => {
+  macroRecordResetView();
+  macroNote("recording discarded", "");
+});
+$("rec-name").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    macroRecordSave();
+  }
+});
+window.addEventListener("keydown", (e) => macroRecordKey(e, "down"), true);
+window.addEventListener("keyup", (e) => macroRecordKey(e, "up"), true);
+window.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || MACRO.recording || e.defaultPrevented) return;
+  if (!$("rec-overlay").hidden) {
+    e.preventDefault();
+    // At capacity, Esc finishes the recording rather than discarding it.
+    if (MACRO.recLimit) macroRecordFinish();
+    else macroStudioClose();
+  }
+}, true);
+$("rec-overlay").addEventListener("mousedown", (e) => macroRecordMouse(e, "down"));
+$("rec-overlay").addEventListener("mouseup", (e) => macroRecordMouse(e, "up"));
+$("rec-overlay").addEventListener("contextmenu", (e) => {
+  if (MACRO.recording) e.preventDefault();
+});
+window.addEventListener("blur", () => {
+  if (MACRO.recording) {
+    $("rec-hint").textContent = "Window lost focus — keep this tab focused while recording. Esc/Stop ends it.";
+  }
+});
 requestAnimationFrame(loop);
 
 // ---- remap UI (click-to-remap; press-to-remap needs a vendor-channel
@@ -2366,40 +3109,54 @@ function remapCapClick(slot) {
   const store = rmLoad();
   const p = store.profiles[store.current];
   const over = p.keymap;
-  if (RM.source === null) { RM.source = slot; remapRefresh(); return; }
-  if (RM.source === slot) { RM.source = null; remapRefresh(); return; }
+  if (RM.source === null) { RM.source = slot; lastKeySlot = slot; remapRefresh(); return; }
+  if (RM.source === slot) { RM.source = null; lastKeySlot = null; remapRefresh(); return; }
   // swap: each side takes the other's effective action (read both
   // first — writing one before reading the other corrupts the swap).
-  // A Advanced Key binding cannot be swapped; dropping it is a data
+  // Advanced/macro bindings cannot be swapped; dropping them is data
   // loss, so confirm first.
   const a = RM.source, b = slot;
   const hadAdvanced = p.dks[a] != null || p.dks[b] != null;
-  if (hadAdvanced) {
-    const which = [p.dks[a] != null ? KBD.keys.find((k) => k.slot === a)?.label ?? a : null,
-                   p.dks[b] != null ? KBD.keys.find((k) => k.slot === b)?.label ?? b : null]
-      .filter(Boolean).join(" and ");
-    if (!window.confirm(`Swapping will remove the Advanced Key binding on ${which}. Continue?`)) return;
+  const hadMacro = p.macroBindings[a] != null || p.macroBindings[b] != null;
+  if (hadAdvanced || hadMacro) {
+    const which = [
+      p.dks[a] != null ? KBD.keys.find((k) => k.slot === a)?.label ?? a : null,
+      p.dks[b] != null ? KBD.keys.find((k) => k.slot === b)?.label ?? b : null,
+      p.macroBindings[a] != null ? KBD.keys.find((k) => k.slot === a)?.label ?? a : null,
+      p.macroBindings[b] != null ? KBD.keys.find((k) => k.slot === b)?.label ?? b : null,
+    ].filter(Boolean).join(" and ");
+    if (!window.confirm(`Swapping will remove the Advanced/macro binding on ${which}. Continue?`)) return;
     delete p.dks[a];
     delete p.dks[b];
+    delete p.macroBindings[a];
+    delete p.macroBindings[b];
+    delete MACRO.uploaded[a];
+    delete MACRO.uploaded[b];
   }
   const ea = effAction(store, a), eb = effAction(store, b);
   over[a] = eb;
   over[b] = ea;
   rmSave(store);
   RM.source = null;
+  lastKeySlot = null;
   refreshKeysUI();
-  if (hadAdvanced) remapNote("swap applied; the Advanced Key binding on the swapped key(s) was removed", "warn");
+  if (hadAdvanced || hadMacro) remapNote("swap applied; the Advanced/macro binding on the swapped key(s) was removed", "warn");
 }
 function assignRemap(slot, kc) {
   const store = rmLoad();
   const p = store.profiles[store.current];
   const hadAdvanced = p.dks[slot] != null;
+  const hadMacro = p.macroBindings[slot] != null;
   delete p.dks[slot];
+  delete p.macroBindings[slot];
   p.keymap[slot] = kc;
   rmSave(store);
+  delete MACRO.uploaded[slot];
   RM.source = null;
   refreshKeysUI();
-  if (hadAdvanced) remapNote(`${KBD.keys.find((k) => k.slot === slot)?.label ?? slot} had a Advanced Key binding — it was removed`, "warn");
+  if (hadAdvanced || hadMacro) {
+    remapNote(`${KBD.keys.find((k) => k.slot === slot)?.label ?? slot} had an Advanced/macro binding — it was removed`, "warn");
+  }
 }
 function clearRemap(slot) {
   const store = rmLoad();
@@ -2425,7 +3182,8 @@ function refreshProfiles() {
     b.className = "tab" + (store && i === store.current ? " sel" : "");
     const n = store ? Object.keys(store.profiles[i].keymap).length : 0;
     const a = store ? Object.keys(store.profiles[i].dks).length : 0;
-    b.innerHTML = `Profile ${i + 1}<span class="n">${n} remap${n === 1 ? "" : "s"} · ${a} adv</span>`;
+    const m = store ? Object.keys(store.profiles[i].macroBindings ?? {}).length : 0;
+    b.innerHTML = `Profile ${i + 1}<span class="n">${n} remap${n === 1 ? "" : "s"} · ${a} adv · ${m} macro${m === 1 ? "" : "s"}</span>`;
     b.onclick = () => profileSelect(i);
     ps.appendChild(b);
   }
@@ -2436,21 +3194,27 @@ function refreshProfiles() {
   const p = store.profiles[store.current];
   const nRemaps = Object.keys(p.keymap).length;
   const nAdvanced = Object.keys(p.dks).length;
+  const nMacros = Object.keys(p.macroBindings ?? {}).length;
   const light = p.light
     ? `${p.light.mode} b${p.light.b} s${p.light.s} ${p.light.fg}${p.light.fc ? " ·fc" : ""}`
     : "(no light stored yet)";
-  $("prof-summary").textContent = `${nRemaps} remap(s) · ${nAdvanced} Advanced · ${light}`;
+  $("prof-summary").textContent = `${nRemaps} remap(s) · ${nAdvanced} Advanced · ${nMacros} macro binding(s) · ${light}`;
 }
 function profileSelect(i) {
   const s = rmLoad();
   s.current = i;
   rmSave(s);
   RM.source = null;
+  lastKeySlot = null;
   ADVANCED.slot = null;
   ADVANCED.draft = null;
   ADVANCED.target = null;
   ADVANCED.pickerOpen = false;
   ADVANCED.uploaded = {};
+  MACRO.selectedId = null;
+  MACRO.bindSlot = null;
+  MACRO.draft = null;
+  MACRO.uploaded = {};
   $("prof-note").textContent = "";
   // load the profile's stored light into the preview and the board.
   // The device has ONE light register — the profile's light is
@@ -2497,6 +3261,34 @@ async function profileImport(file) {
             delete store.profiles[i].keymap[slot]; // DKS wins over a remap on the same key
           }
         }
+        const incomingMacros = s.profiles[i].macros;
+        if (Array.isArray(incomingMacros)) {
+          for (const raw of incomingMacros) {
+            if (!raw || typeof raw !== "object") continue;
+            const name = String(raw.name ?? "Macro");
+            const existing = store.profiles[i].macros.find(
+              (m) => String(m.id) === String(raw.id) || String(m.name).toLowerCase() === name.toLowerCase()
+            );
+            if (existing) {
+              existing.events = Array.isArray(raw.events) ? raw.events : existing.events;
+              existing.name = name;
+            } else {
+              store.profiles[i].macros.push({
+                id: raw.id ?? macroNextId(),
+                name,
+                events: Array.isArray(raw.events) ? raw.events : [],
+              });
+            }
+          }
+        }
+        const incomingBindings = s.profiles[i].macroBindings;
+        if (incomingBindings && typeof incomingBindings === "object" && !Array.isArray(incomingBindings)) {
+          for (const [slot, binding] of Object.entries(incomingBindings)) {
+            store.profiles[i].macroBindings[slot] = binding;
+            delete store.profiles[i].keymap[slot];
+            delete store.profiles[i].dks[slot];
+          }
+        }
         if (s.profiles[i].light) store.profiles[i].light = s.profiles[i].light;
       }
       if (Number.isInteger(s.current)) store.current = Math.min(2, Math.max(0, s.current));
@@ -2528,6 +3320,10 @@ async function profileImport(file) {
     ADVANCED.target = null;
     ADVANCED.pickerOpen = false;
     ADVANCED.uploaded = {};
+    MACRO.selectedId = null;
+    MACRO.bindSlot = null;
+    MACRO.draft = null;
+    MACRO.uploaded = {};
     refreshProfiles();
     refreshKeysUI();
     remapNote(`imported ${file.name}`, "ok");
@@ -2764,7 +3560,12 @@ function advancedPersist(binding, msg) {
   const store = rmLoad();
   const p = store.profiles[store.current];
   const slot = ADVANCED.slot;
-  const next = { ...p, keymap: { ...p.keymap }, dks: { ...p.dks } };
+  const next = {
+    ...p,
+    keymap: { ...p.keymap },
+    dks: { ...p.dks },
+    macroBindings: { ...(p.macroBindings ?? {}) },
+  };
   if (advancedIsEmpty(binding)) {
     // No action yet (e.g. adjusting the MT hold time before choosing the
     // hold/click actions). Keep the in-progress values in the editor draft
@@ -2787,6 +3588,8 @@ function advancedPersist(binding, msg) {
   ADVANCED.draft = null;
   next.dks[slot] = binding;
   delete next.keymap[slot]; // a key carries a remap or an Advanced binding
+  if (next.macroBindings) delete next.macroBindings[slot];
+  delete MACRO.uploaded[slot];
   store.profiles[store.current] = next;
   try {
     advancedCompileProfile(next);
@@ -2822,7 +3625,7 @@ function advancedSetMode(mode) {
   advancedNote(
     ADVANCED.slot != null
       ? `${advancedSlotLabel(ADVANCED.slot)} mode: ${advancedModeName(mode)}`
-      : `Mode: ${advancedModeName(mode)} — click a key on the board to bind it`
+      : `Click a key on the board to add a ${advancedModeName(mode)} binding`
   );
 }
 function advancedCapClick(slot) {
@@ -2832,6 +3635,7 @@ function advancedCapClick(slot) {
     return;
   }
   ADVANCED.slot = slot;
+  lastKeySlot = slot;
   const store = rmLoad();
   const b = store.profiles[store.current].dks[slot];
   ADVANCED.mode = b?.mode ?? ADVANCED.mode;
@@ -2844,6 +3648,7 @@ function advancedCapClick(slot) {
 function refreshKeysUI() {
   remapRefresh();
   advancedRefresh();
+  macroRefresh();
 }
 function advancedRefresh() {
   const store = rmLoad();
@@ -3244,16 +4049,1113 @@ document.querySelectorAll("#advanced-modes .dir").forEach((b) => {
 $("advanced-remove").addEventListener("click", advancedRemove);
 $("advanced-clear").addEventListener("click", advancedClear);
 
+// ---- Macro library + recorder UI ----
+function macroNote(msg, kind) {
+  const n = $("macro-studio-note");
+  n.textContent = msg || "";
+  n.className = "note" + (kind ? " " + kind : "");
+}
+function macroKeysNote(msg, kind) {
+  const n = $("macro-note");
+  n.textContent = msg || "";
+  n.className = "note" + (kind ? " " + kind : "");
+}
+function macroDetailNote(msg, kind) {
+  const n = $("macro-detail-note");
+  n.textContent = msg || "";
+  n.className = "note" + (kind ? " " + kind : "");
+}
+function macroSlotLabel(slot) {
+  return KBD.keys.find((k) => k.slot === slot)?.label ?? String(slot);
+}
+function macroSelect(id) {
+  MACRO.selectedId = id == null ? null : String(id);
+  macroRefresh();
+}
+function macroStudioOpen() {
+  $("rec-overlay").hidden = false;
+  macroRecordResetView();
+  macroRefresh();
+  $("rec-overlay").tabIndex = -1;
+  $("rec-overlay").focus();
+}
+function macroStudioClose() {
+  if (MACRO.recording) return;
+  macroRecordResetView();
+  $("rec-overlay").hidden = true;
+}
+function macroOpenStudioFor(id) {
+  MACRO.selectedId = id == null ? null : String(id);
+  macroStudioOpen();
+}
+function macroRenameSelected() {
+  const store = rmLoad();
+  const p = currentProfile(store);
+  const m = MACRO.selectedId ? macroById(p, MACRO.selectedId) : null;
+  if (!m) return;
+  const name = ($("macro-name").value || "").trim();
+  if (!name) {
+    macroDetailNote("name can't be empty", "warn");
+    macroRenderDetail(p);
+    return;
+  }
+  if (p.macros.some((x) => String(x.id) !== String(m.id) && String(x.name).toLowerCase() === name.toLowerCase())) {
+    macroDetailNote("another macro in this profile already has that name", "warn");
+    macroRenderDetail(p);
+    return;
+  }
+  m.name = name;
+  rmSave(store);
+  macroRefresh();
+  macroNote(`renamed to “${name}”`, "ok");
+}
+function macroRefresh() {
+  const store = rmLoad();
+  const p = currentProfile(store);
+  if (MACRO.selectedId && !macroById(p, MACRO.selectedId)) MACRO.selectedId = null;
+  if (MACRO.bindSlot != null && !KBD.keys.some((k) => k.slot === MACRO.bindSlot)) MACRO.bindSlot = null;
+  macroRenderList(p);
+  macroRenderDetail(p);
+  macroRenderAssign(p);
+  for (const k of KBD.keys) {
+    const el = keyEl.get(k.slot);
+    if (!el) continue;
+    el.classList.remove("macro", "macro-sel", "macro-uploaded", "macro-key-sel");
+    const b = p.macroBindings[k.slot];
+    if (b) {
+      el.classList.add("macro");
+      if (MACRO.uploaded[k.slot] === macroSerializeBinding(b)) el.classList.add("macro-uploaded");
+      const id = typeof b === "string" ? b : b.macro;
+      if (MACRO.selectedId && String(id) === String(MACRO.selectedId)) el.classList.add("macro-sel");
+    }
+    if (keyMode === "macro" && MACRO.bindSlot === k.slot) el.classList.add("macro-key-sel");
+  }
+  const bound = Object.keys(p.macroBindings ?? {}).length;
+  $("macro-count").textContent =
+    `${p.macros.length} macro${p.macros.length === 1 ? "" : "s"} · ${bound}/${MACRO_SLOTS} bound`;
+  $("macro-profile-label").textContent = String(store.current + 1);
+  refreshProfiles();
+}
+function macroRenderList(p) {
+  const list = $("macro-list");
+  list.innerHTML = "";
+  $("macro-empty").hidden = p.macros.length > 0;
+  for (const m of p.macros) {
+    const item = document.createElement("div");
+    item.className = "macro-item" + (String(m.id) === String(MACRO.selectedId) ? " sel" : "");
+    item.dataset.id = m.id;
+    item.title = "Select to edit; assign it to a key in Keys → Macros";
+    const bound = macroBoundSlots(p, m.id);
+    const meta = m.raw
+      ? `raw 256-byte slot` +
+        (bound.length ? ` · ${bound.length} key${bound.length === 1 ? "" : "s"}` : "")
+      : `${(m.events ?? []).length} step${(m.events ?? []).length === 1 ? "" : "s"} · ` +
+        `${(macroDurationMs(m.events) / 1000).toFixed(2)}s` +
+        (bound.length ? ` · ${bound.length} key${bound.length === 1 ? "" : "s"}` : "");
+    item.innerHTML =
+      `<span class="body"><span class="name"></span><span class="meta">${meta}</span></span>` +
+      (bound.length ? `<span class="badge">${bound.map(macroSlotLabel).join("·")}</span>` : "");
+    item.querySelector(".name").textContent = m.name ?? m.id;
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "x";
+    del.title = "Delete this macro (unbinds it from any keys)";
+    del.textContent = "×";
+    del.addEventListener("click", (e) => {
+      e.stopPropagation();
+      macroDeleteById(m.id);
+    });
+    item.appendChild(del);
+    item.addEventListener("click", () => macroSelect(m.id));
+    list.appendChild(item);
+  }
+}
+function macroRenderDetail(p) {
+  const m = MACRO.selectedId ? macroById(p, MACRO.selectedId) : null;
+  $("macro-detail").hidden = !m;
+  $("macro-detail-empty").hidden = !!m;
+  if (!m) return;
+  $("macro-name").value = m.name ?? "";
+  const events = Array.isArray(m.events) ? m.events : [];
+  const warnings = m.raw ? [] : macroValidateEvents(events);
+  $("macro-timeline-meta").textContent = m.raw
+    ? "raw 256-byte slot"
+    : `${events.length} step${events.length === 1 ? "" : "s"} · ` +
+      `${(macroDurationMs(events) / 1000).toFixed(2)}s` +
+      (warnings.length ? ` · ⚠ ${warnings.length} warning${warnings.length === 1 ? "" : "s"}` : "");
+  macroRenderTimeline(m);
+  macroRenderBinds(p, m);
+  if (warnings.length) macroDetailNote(warnings.join(" · "), "warn");
+  else macroDetailNote("");
+}
+function macroRenderTimeline(m) {
+  const box = $("macro-steps");
+  box.innerHTML = "";
+  if (m.raw) {
+    const raw = document.createElement("div");
+    raw.className = "macro-empty";
+    raw.textContent = "Raw 256-byte 0x19 slot — no editable timeline. Bind it or delete it.";
+    box.appendChild(raw);
+    return;
+  }
+  const events = Array.isArray(m.events) ? m.events : [];
+  if (!events.length) {
+    const empty = document.createElement("div");
+    empty.className = "macro-empty";
+    empty.textContent = "No steps yet — record or import a macro.";
+    box.appendChild(empty);
+    return;
+  }
+  const { gestures } = macroGestures(events);
+  // Absolute start time (ms) of each event: the running sum of waits.
+  // Shown in the leftmost column so the steps read as a timeline.
+  const startAt = [];
+  let clock = 0;
+  events.forEach((e, i) => {
+    if (i > 0) clock += Number(e.waitMs) || 0;
+    startAt[i] = clock;
+  });
+  for (const g of gestures) {
+    const card = document.createElement("div");
+    card.className = "macro-step" + (g.held ? " held" : "");
+    card.dataset.first = g.first;
+    card.dataset.mark = g.mark;
+    card.draggable = !!g.simple;
+    // Leftmost column: when this step begins. Editing it rewrites the
+    // relative wait on its first event so the absolute time matches.
+    const start = document.createElement("input");
+    start.className = "start";
+    start.type = "number";
+    start.min = "0";
+    start.step = "10";
+    start.title = "start of this step (ms, from the start of the macro)";
+    start.value = startAt[g.first];
+    start.disabled = g.first === 0;
+    if (g.first === 0) start.title = "the first step always starts at 0 ms";
+    start.addEventListener("change", () => {
+      const v = Number(start.value);
+      const prevAt = g.first > 0 ? startAt[g.first - 1] : 0;
+      if (!Number.isInteger(v) || v < 0) {
+        macroDetailNote("start must be an integer ≥ 0 ms", "warn");
+        start.value = startAt[g.first];
+        return;
+      }
+      if (v < prevAt) {
+        macroDetailNote(`step can't start before the previous event at ${prevAt} ms`, "warn");
+        start.value = startAt[g.first];
+        return;
+      }
+      if (v - prevAt > 65535) {
+        macroDetailNote("gap before this step must be 0..65535 ms", "warn");
+        start.value = startAt[g.first];
+        return;
+      }
+      events[g.first] = { ...events[g.first], waitMs: v - prevAt };
+      m.events = events;
+      macroSaveMacro(m, "timing updated");
+    });
+    card.appendChild(start);
+    const startUnit = document.createElement("span");
+    startUnit.className = "unit";
+    startUnit.textContent = "ms";
+    card.appendChild(startUnit);
+    const act = document.createElement("div");
+    act.className = "act";
+    const nameEl = document.createElement("span");
+    nameEl.textContent = g.down ? macroEventName(g.down) : "?";
+    act.appendChild(nameEl);
+    // The hold input already shows the duration for a simple tap; only
+    // multi-event gestures add information here (event count + total hold).
+    if (!g.simple) {
+      const small = document.createElement("small");
+      small.textContent = `${g.events.length} events · held ${g.holdMs} ms`;
+      act.appendChild(small);
+    }
+    card.appendChild(act);
+    if (g.simple && g.up) {
+      const hold = document.createElement("input");
+      hold.className = "hold";
+      hold.type = "number";
+      hold.min = "0";
+      hold.max = "65535";
+      hold.step = "10";
+      hold.title = "how long the key/button is held (ms)";
+      hold.value = g.up.waitMs;
+      hold.addEventListener("change", () => {
+        const v = Number(hold.value);
+        if (!Number.isInteger(v) || v < 0 || v > 65535) {
+          macroDetailNote("hold must be 0..65535 ms", "warn");
+          return;
+        }
+        events[g.last] = { ...events[g.last], waitMs: v };
+        m.events = events;
+        macroSaveMacro(m, "hold updated");
+      });
+      card.appendChild(hold);
+      const hunit = document.createElement("span");
+      hunit.className = "unit";
+      hunit.textContent = "hold";
+      card.appendChild(hunit);
+    } else if (g.up) {
+      const release = document.createElement("input");
+      release.className = "hold";
+      release.type = "number";
+      release.min = "0";
+      release.max = "65535";
+      release.step = "10";
+      release.title = "wait before the release (ms)";
+      release.value = g.up.waitMs;
+      release.addEventListener("change", () => {
+        const v = Number(release.value);
+        if (!Number.isInteger(v) || v < 0 || v > 65535) {
+          macroDetailNote("release wait must be 0..65535 ms", "warn");
+          return;
+        }
+        const upIndex = g.upIndex;
+        if (upIndex >= 0) events[upIndex] = { ...events[upIndex], waitMs: v };
+        m.events = events;
+        macroSaveMacro(m, "release updated");
+      });
+      card.appendChild(release);
+      const runit = document.createElement("span");
+      runit.className = "unit";
+      runit.textContent = "release";
+      card.appendChild(runit);
+    }
+    const grip = document.createElement("span");
+    grip.className = "grip";
+    grip.textContent = g.simple ? "⠿" : "▥";
+    grip.title = g.simple ? "Drag to reorder" : "Held across steps — edit its delays or delete it";
+    card.appendChild(grip);
+    const del = document.createElement("button");
+    del.type = "button";
+    del.className = "x";
+    del.title = "delete this step";
+    del.textContent = "×";
+    del.addEventListener("click", () => macroDeleteGesture(m, g));
+    card.appendChild(del);
+    if (g.simple) {
+      card.addEventListener("dragstart", (e) => {
+        MACRO.dragGesture = g;
+        card.classList.add("dragging");
+        try {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/m68-gesture", String(g.first));
+        } catch {}
+      });
+      card.addEventListener("dragend", () => {
+        MACRO.dragGesture = null;
+        card.classList.remove("dragging");
+        macroClearDropMarks();
+      });
+    }
+    card.addEventListener("dragover", (e) => {
+      if (!MACRO.dragGesture || MACRO.dragGesture.first === g.first) return;
+      e.preventDefault();
+      const rect = card.getBoundingClientRect();
+      const before = e.clientY < rect.top + rect.height / 2;
+      card.classList.toggle("drop-before", before);
+      card.classList.toggle("drop-after", !before);
+    });
+    card.addEventListener("dragleave", () => card.classList.remove("drop-before", "drop-after"));
+    card.addEventListener("drop", (e) => {
+      if (!MACRO.dragGesture) return;
+      e.preventDefault();
+      const rect = card.getBoundingClientRect();
+      const before = e.clientY < rect.top + rect.height / 2;
+      const from = MACRO.dragGesture;
+      MACRO.dragGesture = null;
+      macroClearDropMarks();
+      macroReorderGesture(m, from, g, before);
+    });
+    box.appendChild(card);
+  }
+}
+function macroClearDropMarks() {
+  for (const el of document.querySelectorAll("#macro-steps .macro-step")) {
+    el.classList.remove("drop-before", "drop-after", "dragging");
+  }
+}
+function macroRenumberMarks(events) {
+  const map = new Map();
+  let next = 1;
+  return events.map((e) => {
+    const old = e.mark;
+    if (!map.has(old)) map.set(old, next++);
+    return { ...e, mark: map.get(old) };
+  });
+}
+function macroReorderGesture(m, from, target, before) {
+  if (!from || !target || !from.simple || from.first === target.first) {
+    macroDetailNote("held keys stay anchored — drag a tap or click instead", "warn");
+    return;
+  }
+  let events = macroAssignMarks(m.events);
+  const gestures = macroGestures(events).gestures;
+  const f = gestures.find((g) => g.first === from.first && g.mark === from.mark);
+  const t = gestures.find((g) => g.first === target.first && g.mark === target.mark);
+  if (!f || !t || !f.simple || f.first === t.first) {
+    macroDetailNote("that move would break a held key or a pair", "warn");
+    return;
+  }
+  const removed = new Set(f.indices);
+  const rest = events.filter((_, i) => !removed.has(i));
+  const removedBefore = f.indices.filter((i) => i < t.first).length;
+  let at = t.first - removedBefore;
+  if (!before) at += t.simple ? 2 : 1;
+  at = Math.max(0, Math.min(rest.length, at));
+  const moved = events.filter((_, i) => removed.has(i));
+  rest.splice(at, 0, ...moved);
+  // A held gesture is "held across" other steps only while those steps sit
+  // between its press and release. Moving the last one out collapses it to
+  // a plain hold — legal, but it changes what the step does, so confirm.
+  const relocated = macroGestures(rest).gestures;
+  const collapsed = gestures.filter((g) => {
+    if (!g.held) return false;
+    const now = relocated.find((n) => n.mark === g.mark);
+    return now && !now.held;
+  });
+  if (collapsed.length) {
+    const names = collapsed.map((g) => macroEventName(g.down));
+    const from = macroEventName(f.down);
+    const to = macroEventName(t.down);
+    const dir = before ? "above" : "below";
+    const msg = collapsed.length === 1
+      ? `Moving ${from} ${dir} ${to} releases ${names[0]}'s held span — ` +
+        `${names[0]} becomes a plain hold. Continue?`
+      : `Moving ${from} ${dir} ${to} releases the held spans of ${names.join(" and ")} — ` +
+        `they become plain holds. Continue?`;
+    if (!window.confirm(msg)) {
+      macroDetailNote("move cancelled — held span kept", "");
+      return;
+    }
+  }
+  if (rest.length) rest[0] = { ...rest[0], waitMs: 0 };
+  m.events = macroRenumberMarks(rest);
+  macroSaveMacro(m, "step reordered — first wait reset to 0 ms");
+}
+function macroDeleteGesture(m, g) {
+  if (g.events.length > 2 && !window.confirm(`Delete this held step (${g.events.length} events)?`)) return;
+  const drop = new Set(g.indices);
+  let events = macroAssignMarks(m.events).filter((_, i) => !drop.has(i));
+  if (events.length) events[0] = { ...events[0], waitMs: 0 };
+  m.events = macroRenumberMarks(events);
+  macroSaveMacro(m, "step deleted");
+}
+function macroRenderBinds(p, m) {
+  const box = $("macro-binds");
+  box.innerHTML = "";
+  const rows = Object.entries(p.macroBindings ?? {})
+    .filter(([, b]) => String(typeof b === "string" ? b : b?.macro) === String(m.id))
+    .sort((a, b) => Number(a[0]) - Number(b[0]));
+  if (!rows.length) {
+    const empty = document.createElement("div");
+    empty.className = "macro-empty";
+    empty.textContent = "Not bound yet — select a key on the board, then assign this macro in Keys → Macros.";
+    box.appendChild(empty);
+    return;
+  }
+  const isRaw = !!m.raw;
+  for (const [slotStr, raw] of rows) {
+    const slot = Number(slotStr);
+    const b = typeof raw === "string" ? { macro: raw, mode: 0, repeat: 1 } : { ...raw };
+    const row = document.createElement("div");
+    row.className = "macro-bind-row";
+    row.innerHTML = `<b>${macroSlotLabel(slot)}</b>`;
+    const mode = document.createElement("select");
+    mode.disabled = isRaw;
+    if (isRaw) mode.title = "raw slot — playback mode is fixed by the raw data";
+    for (let i = 0; i < 4; i++) {
+      const opt = document.createElement("option");
+      opt.value = String(i);
+      opt.textContent = MACRO_MODE_LABEL[i];
+      opt.selected = macroModeFrom(b.mode ?? 0) === i;
+      mode.appendChild(opt);
+    }
+    mode.addEventListener("change", () => {
+      b.mode = Number(mode.value);
+      macroSaveBinding(p, slot, b, "play mode updated");
+    });
+    row.appendChild(mode);
+    if (macroModeFrom(b.mode ?? 0) === MACRO_MODE.multiple) {
+      const repeat = document.createElement("input");
+      repeat.type = "number";
+      repeat.min = "1";
+      repeat.max = "255";
+      repeat.value = String(b.repeat ?? 1);
+      repeat.disabled = isRaw;
+      repeat.title = "Play Number (1-255)";
+      repeat.addEventListener("change", () => {
+        const v = Number(repeat.value);
+        if (!Number.isInteger(v) || v < 1 || v > 255) {
+          macroDetailNote("play number must be 1..255", "warn");
+          return;
+        }
+        b.repeat = v;
+        macroSaveBinding(p, slot, b, "play number updated");
+      });
+      row.appendChild(repeat);
+    }
+    const x = document.createElement("button");
+    x.type = "button";
+    x.className = "x";
+    x.title = "unbind this key";
+    x.textContent = "×";
+    x.addEventListener("click", () => macroUnbindSlot(slot));
+    row.appendChild(x);
+    box.appendChild(row);
+  }
+}
+function macroRenderAssign(p) {
+  const slot = MACRO.bindSlot;
+  const sel = $("macro-assign");
+  sel.innerHTML = "";
+  const none = document.createElement("option");
+  none.value = "";
+  none.textContent = p.macros.length ? "(none)" : "(no macros — use Macro recorder)";
+  sel.appendChild(none);
+  for (const m of p.macros) {
+    const opt = document.createElement("option");
+    opt.value = String(m.id);
+    opt.textContent = m.name ?? m.id;
+    sel.appendChild(opt);
+  }
+  const raw = slot != null ? p.macroBindings[slot] : null;
+  const binding = raw == null
+    ? null
+    : typeof raw === "string" ? { macro: raw, mode: 0, repeat: 1 } : raw;
+  const macro = binding ? macroById(p, binding.macro) : null;
+  sel.value = macro ? String(macro.id) : "";
+  sel.disabled = slot == null || p.macros.length === 0;
+  $("macro-key-label").textContent = slot == null ? "click a key on the board" : macroSlotLabel(slot);
+  const draft = MACRO.draft && MACRO.draft.slot === slot ? MACRO.draft : null;
+  const mode = binding ? macroModeFrom(binding.mode ?? 0) : draft?.mode ?? 0;
+  const repeat = binding ? Number(binding.repeat ?? 1) : draft?.repeat ?? 1;
+  const isRaw = !!macro?.raw;
+  for (const b of document.querySelectorAll("#macro-types .dir")) {
+    b.classList.toggle("sel", Number(b.dataset.macroType) === mode);
+    b.disabled = !macro || isRaw;
+  }
+  $("macro-number-row").hidden = mode !== MACRO_MODE.multiple;
+  $("macro-number").value = String(repeat);
+  $("macro-number").disabled = !macro || isRaw || mode !== MACRO_MODE.multiple;
+  $("macro-unbind").disabled = !binding;
+  $("macro-edit").disabled = !macro;
+  let msg;
+  if (slot == null) msg = "click a key on the board to assign a macro";
+  else if (macro) msg = `${macroSlotLabel(slot)} plays “${macro.name}” · ${macroBindingSummary(binding ?? { mode, repeat })}`;
+  else msg = `${macroSlotLabel(slot)} has no macro`;
+  if (isRaw) msg += " · raw slot (playback mode is fixed by the raw data)";
+  $("macro-bind-note").textContent =
+    msg + (!p.macros.length ? " — record one with the Macro recorder button" : "");
+}
+function macroAssignChange() {
+  const slot = MACRO.bindSlot;
+  if (slot == null) {
+    macroKeysNote("click a key on the board first", "warn");
+    return;
+  }
+  const id = $("macro-assign").value;
+  if (!id) {
+    macroUnbindSlot(slot);
+    return;
+  }
+  const p = currentProfile(rmLoad());
+  const raw = p.macroBindings[slot];
+  const b = raw == null
+    ? null
+    : typeof raw === "string" ? { macro: raw, mode: 0, repeat: 1 } : raw;
+  const mode = b ? macroModeFrom(b.mode ?? 0) : MACRO.draft?.mode ?? 0;
+  const repeat = b ? Number(b.repeat ?? 1) : MACRO.draft?.repeat ?? 1;
+  macroBindSlot(slot, id, { mode, repeat });
+}
+function macroSetType(mode) {
+  const slot = MACRO.bindSlot;
+  if (slot == null) {
+    macroKeysNote("click a key on the board first", "warn");
+    return;
+  }
+  const store = rmLoad();
+  const p = currentProfile(store);
+  const raw = p.macroBindings[slot];
+  if (raw == null) {
+    MACRO.draft = { slot, mode, repeat: MACRO.draft?.repeat ?? 1 };
+    macroRefresh();
+    return;
+  }
+  const b = typeof raw === "string" ? { macro: raw, mode: 0, repeat: 1 } : { ...raw };
+  b.mode = mode;
+  macroSaveBinding(p, slot, b, `play type: ${macroModeLabel(mode)}`);
+}
+function macroSetNumber(value) {
+  const slot = MACRO.bindSlot;
+  if (slot == null) return;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > 255) {
+    macroKeysNote("play number must be 1..255", "warn");
+    macroRefresh();
+    return;
+  }
+  const store = rmLoad();
+  const p = currentProfile(store);
+  const raw = p.macroBindings[slot];
+  if (raw == null) {
+    MACRO.draft = { slot, mode: MACRO.draft?.mode ?? MACRO_MODE.multiple, repeat: n };
+    macroRefresh();
+    return;
+  }
+  const b = typeof raw === "string" ? { macro: raw, mode: 0, repeat: 1 } : { ...raw };
+  b.repeat = n;
+  macroSaveBinding(p, slot, b, `play number: ${n}`);
+}
+function macroUnbindKey() {
+  if (MACRO.bindSlot != null) macroUnbindSlot(MACRO.bindSlot);
+}
+function macroEditSelectedMacro() {
+  const p = currentProfile(rmLoad());
+  const raw = MACRO.bindSlot != null ? p.macroBindings[MACRO.bindSlot] : null;
+  const id = raw == null
+    ? null
+    : typeof raw === "string" ? raw : raw.macro;
+  if (id && macroById(p, id)) macroOpenStudioFor(id);
+  else if (MACRO.selectedId && macroById(p, MACRO.selectedId)) macroOpenStudioFor(MACRO.selectedId);
+  else macroKeysNote("this key has no macro to edit", "warn");
+}
+function macroSaveMacro(m, msg) {
+  const store = rmLoad();
+  const p = currentProfile(store);
+  const idx = p.macros.findIndex((x) => String(x.id) === String(m.id));
+  if (idx === -1) {
+    macroDetailNote("macro disappeared from this profile", "warn");
+    return false;
+  }
+  const events = Array.isArray(m.events) ? m.events : [];
+  if (!m.raw && events.length) {
+    const warnings = macroValidateEvents(events);
+    if (warnings.length) {
+      macroDetailNote(warnings.join(" · "), "warn");
+      return false;
+    }
+  }
+  p.macros[idx] = m;
+  try {
+    macroCompileBindings(p); // validates every bound macro before saving
+  } catch (e) {
+    macroDetailNote(e.message, "warn");
+    return false;
+  }
+  rmSave(store);
+  for (const [slot, b] of Object.entries(p.macroBindings ?? {})) {
+    const id = typeof b === "string" ? b : b?.macro;
+    if (String(id) === String(m.id)) delete MACRO.uploaded[slot];
+  }
+  macroRefresh();
+  if (msg) macroDetailNote(msg, "ok");
+  return true;
+}
+function macroSaveBinding(p, slot, binding, msg) {
+  const store = rmLoad();
+  const live = currentProfile(store);
+  live.macroBindings[slot] = binding;
+  try {
+    macroCompileBindings(live);
+  } catch (e) {
+    macroDetailNote(e.message, "warn");
+    return false;
+  }
+  rmSave(store);
+  delete MACRO.uploaded[slot];
+  macroRefresh();
+  if (msg) macroDetailNote(msg, "ok");
+  return true;
+}
+function macroBindSlot(slot, id, opts = {}) {
+  if (slot === FN_SLOT) {
+    macroKeysNote("Fn is a firmware marker — not a macro trigger", "warn");
+    return;
+  }
+  const physical = KBD.keys.find((k) => k.slot === slot);
+  if (!physical) return;
+  const store = rmLoad();
+  const p = currentProfile(store);
+  const m = macroById(p, id);
+  if (!m) {
+    macroKeysNote("that macro is not in this profile", "warn");
+    return;
+  }
+  const existing = p.macroBindings[slot];
+  if (!existing && Object.keys(p.macroBindings).length >= MACRO_SLOTS) {
+    macroKeysNote(`this profile already has ${MACRO_SLOTS} macro bindings — unbind one first`, "warn");
+    return;
+  }
+  const prevMode = existing
+    ? macroModeFrom(typeof existing === "string" ? 0 : existing.mode ?? 0)
+    : MACRO.draft?.slot === slot ? MACRO.draft.mode : 0;
+  const prevRepeat = existing
+    ? Number(typeof existing === "string" ? 1 : existing.repeat ?? 1)
+    : MACRO.draft?.slot === slot ? MACRO.draft.repeat : 1;
+  const mode = opts.mode !== undefined ? macroModeFrom(opts.mode) : prevMode;
+  const repeat = opts.repeat !== undefined ? Number(opts.repeat) : prevRepeat;
+  if (!Number.isInteger(repeat) || repeat < 1 || repeat > 255) {
+    macroKeysNote("play number must be 1..255", "warn");
+    return;
+  }
+  const hadRemap = p.keymap[slot] !== undefined;
+  const hadDks = p.dks[slot] !== undefined;
+  delete p.keymap[slot];
+  delete p.dks[slot];
+  p.macroBindings[slot] = { macro: m.id, mode, repeat };
+  try {
+    macroCompileBindings(p);
+  } catch (e) {
+    macroKeysNote(e.message, "warn");
+    return;
+  }
+  rmSave(store);
+  delete MACRO.uploaded[slot];
+  MACRO.bindSlot = slot;
+  MACRO.selectedId = m.id;
+  MACRO.draft = null;
+  macroRefresh();
+  const cleared = hadRemap || hadDks ? " (cleared its remap/Advanced binding)" : "";
+  macroKeysNote(`assigned “${m.name}” to ${physical.label} · ${macroBindingSummary(p.macroBindings[slot])}${cleared}`, "ok");
+  macroNote(`assigned “${m.name}” to ${physical.label}`, "ok");
+}
+function macroUnbindSlot(slot) {
+  const store = rmLoad();
+  const p = currentProfile(store);
+  if (p.macroBindings[slot] === undefined) return;
+  const raw = p.macroBindings[slot];
+  const mode = typeof raw === "string" ? 0 : macroModeFrom(raw.mode ?? 0);
+  const repeat = typeof raw === "string" ? 1 : Number(raw.repeat ?? 1);
+  delete p.macroBindings[slot];
+  rmSave(store);
+  delete MACRO.uploaded[slot];
+  MACRO.bindSlot = slot;
+  MACRO.draft = { slot, mode, repeat };
+  macroRefresh();
+  macroKeysNote(`${macroSlotLabel(slot)} unbound`, "ok");
+  macroNote(`${macroSlotLabel(slot)} unbound`, "ok");
+}
+function macroCapClick(slot) {
+  if (RM.busy) return;
+  if (slot === FN_SLOT) {
+    macroKeysNote("Fn is a firmware marker — not a macro trigger", "warn");
+    return;
+  }
+  const store = rmLoad();
+  const p = currentProfile(store);
+  MACRO.bindSlot = slot;
+  lastKeySlot = slot;
+  const existing = p.macroBindings[slot];
+  if (existing) {
+    const id = typeof existing === "string" ? existing : existing.macro;
+    if (macroById(p, id)) MACRO.selectedId = id;
+    MACRO.draft = null;
+  } else if (!MACRO.draft || MACRO.draft.slot !== slot) {
+    MACRO.draft = { slot, mode: 0, repeat: 1 };
+  }
+  macroRefresh();
+}
+
+// ---- macro recorder ----
+function macroRecordStart() {
+  if (MACRO.busy || MACRO.recording) return;
+  if (MACRO.recTimer) clearInterval(MACRO.recTimer);
+  MACRO.recEvents = [];
+  MACRO.recLastT = null;
+  MACRO.recStartedT = performance.now();
+  MACRO.recHeld.clear();
+  MACRO.recHeldMark.clear();
+  MACRO.recMarks = 0;
+  MACRO.recClamped = false;
+  MACRO.recLimit = false;
+  MACRO.recording = true;
+  $("rec-stop").textContent = "Stop recording";
+  $("rec-overlay").hidden = false;
+  $("rec-overlay").tabIndex = -1;
+  $("rec-library-view").hidden = true;
+  $("rec-record-view").hidden = false;
+  $("rec-studio-meta").hidden = true;
+  $("rec-title").textContent = "Recording macro";
+  $("rec-dot").hidden = false;
+  $("rec-time").hidden = false;
+  $("rec-close").disabled = true;
+  $("rec-live-actions").hidden = false;
+  $("rec-save-form").hidden = true;
+  $("rec-time").textContent = "0.0s";
+  macroRecordCount();
+  $("rec-hint").textContent = "Press keys or mouse buttons in this window. Esc or Stop ends recording.";
+  $("rec-tail").textContent = "waiting for the first key…";
+  $("rec-name").value = "";
+  $("rec-save-btn").disabled = false;
+  $("rec-overlay").focus();
+  MACRO.recTimer = setInterval(macroRecordTick, 100);
+}
+function macroRecordTick() {
+  if (!MACRO.recording) return;
+  $("rec-time").textContent = ((performance.now() - MACRO.recStartedT) / 1000).toFixed(1) + "s";
+  macroRecordCount();
+}
+// n/62 capacity counter, character-counter style: dim while there is
+// room, warn in the last 10 events, accent once the cap is hit.
+function macroRecordCount() {
+  const n = MACRO.recEvents.length;
+  const el = $("rec-count");
+  el.textContent = `${n}/${MACRO_MAX_EVENTS} events` +
+    (MACRO.recClamped ? " · waits clamped to 65535 ms" : "");
+  el.classList.toggle("near", n < MACRO_MAX_EVENTS && MACRO_MAX_EVENTS - n <= 10);
+  el.classList.toggle("full", n >= MACRO_MAX_EVENTS);
+  el.title = `Capacity ${MACRO_MAX_EVENTS} events — every key press and release counts as one`;
+}
+function macroRecordTail() {
+  const tail = MACRO.recEvents.slice(-8);
+  const el = $("rec-tail");
+  el.innerHTML = tail.length
+    ? tail.map((e) => `<span class="t">${String(e.waitMs).padStart(5)} ms</span>  ${macroEventLabel(e)}`).join("\n")
+    : "waiting for the first key…";
+  el.scrollTop = el.scrollHeight; // keep the newest key in view
+}
+function macroRecordPush(event) {
+  if (!MACRO.recording) return;
+  if (MACRO.recEvents.length >= MACRO_MAX_EVENTS) {
+    macroRecordStop("limit");
+    return;
+  }
+  const now = performance.now();
+  let wait = MACRO.recLastT == null ? 0 : Math.round(now - MACRO.recLastT);
+  if (wait > 65535) {
+    wait = 65535;
+    MACRO.recClamped = true;
+  }
+  MACRO.recLastT = now;
+  MACRO.recEvents.push({ ...event, waitMs: wait });
+  macroRecordTail();
+  macroRecordTick();
+  // Enter the full state as soon as capacity is filled (not on the next
+  // key), so the recorder UI never sits at 62/62 still apparently live.
+  if (MACRO.recEvents.length >= MACRO_MAX_EVENTS) macroRecordStop("limit");
+}
+function macroRecordKey(e, action) {
+  if (!MACRO.recording) return;
+  if (e.code === "Escape") {
+    if (action === "down") {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      macroRecordStop("esc");
+    }
+    return;
+  }
+  if (e.repeat) return;
+  const hid = CODE_TO_HID[e.code];
+  if (hid === undefined) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (action === "down") {
+    const mark = ++MACRO.recMarks;
+    MACRO.recHeldMark.set(e.code, mark);
+    MACRO.recHeld.set(e.code, hid);
+    macroRecordPush({ type: "key", key: hid, action: "down", mark });
+  } else {
+    const mark = MACRO.recHeldMark.get(e.code) ?? ++MACRO.recMarks;
+    MACRO.recHeldMark.delete(e.code);
+    MACRO.recHeld.delete(e.code);
+    macroRecordPush({ type: "key", key: hid, action: "up", mark });
+  }
+}
+function macroRecordMouse(e, action) {
+  if (!MACRO.recording) return;
+  if (e.target.closest("#rec-stop, #rec-close, #rec-save-form, #rec-discard, #rec-save-btn")) return;
+  const button = { 0: "left", 1: "middle", 2: "right" }[e.button];
+  if (!button) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const token = "m:" + button;
+  if (action === "down") {
+    const mark = ++MACRO.recMarks;
+    MACRO.recHeldMark.set(token, mark);
+    MACRO.recHeld.set(token, button);
+    macroRecordPush({ type: "mouse", button, action: "down", mark });
+  } else {
+    const mark = MACRO.recHeldMark.get(token) ?? ++MACRO.recMarks;
+    MACRO.recHeldMark.delete(token);
+    MACRO.recHeld.delete(token);
+    macroRecordPush({ type: "mouse", button, action: "up", mark });
+  }
+}
+function macroRecordStop(reason) {
+  if (!MACRO.recording) return;
+  MACRO.recording = false;
+  if (MACRO.recTimer) clearInterval(MACRO.recTimer);
+  MACRO.recTimer = null;
+  // Anything still held when recording stops gets a synthesized up, so a
+  // recorded macro cannot leave the OS with a stuck key/button.
+  const now = performance.now();
+  let first = true;
+  for (const [token, mark] of MACRO.recHeldMark) {
+    const wait = first && MACRO.recLastT != null ? Math.min(65535, Math.max(0, Math.round(now - MACRO.recLastT))) : 0;
+    first = false;
+    if (token.startsWith("m:")) {
+      MACRO.recEvents.push({ type: "mouse", button: MACRO.recHeld.get(token), action: "up", waitMs: wait, mark });
+    } else {
+      MACRO.recEvents.push({ type: "key", key: MACRO.recHeld.get(token), action: "up", waitMs: wait, mark });
+    }
+  }
+  MACRO.recHeld.clear();
+  MACRO.recHeldMark.clear();
+  if (MACRO.recEvents.length > MACRO_MAX_EVENTS) {
+    MACRO.recEvents = MACRO.recEvents.slice(0, MACRO_MAX_EVENTS);
+    MACRO.recClamped = true;
+  }
+  if (MACRO.recEvents.length) MACRO.recEvents[0] = { ...MACRO.recEvents[0], waitMs: 0 };
+  $("rec-close").disabled = false;
+  if (reason === "limit") {
+    macroRecordEnterLimit();
+    return;
+  }
+  macroRecordShowSaveForm(reason);
+}
+// Capacity hit: capture stops, but stay in the recorder view and leave
+// focus alone — the user may still be mid-keystroke. They move on
+// deliberately via the Finish button (or Esc).
+function macroRecordEnterLimit() {
+  MACRO.recLimit = true;
+  $("rec-dot").hidden = true;
+  $("rec-time").textContent = `${(macroDurationMs(MACRO.recEvents) / 1000).toFixed(1)}s`;
+  $("rec-hint").textContent =
+    `Event capacity reached (${MACRO_MAX_EVENTS}) — recording stopped. ` +
+    `Click Finish & name (or press Esc) when ready.`;
+  $("rec-stop").textContent = "Finish & name";
+  macroRecordCount();
+  macroRecordTail();
+}
+function macroRecordFinish() {
+  if (!MACRO.recLimit) return;
+  MACRO.recLimit = false;
+  $("rec-stop").textContent = "Stop recording";
+  macroRecordShowSaveForm("limit");
+}
+function macroRecordShowSaveForm(reason) {
+  $("rec-live-actions").hidden = true;
+  $("rec-save-form").hidden = false;
+  $("rec-title").textContent = "Save macro";
+  $("rec-dot").hidden = true;
+  $("rec-close").disabled = false;
+  $("rec-name").value = macroUniqueName(currentProfile(rmLoad()), "Macro");
+  $("rec-save-btn").disabled = MACRO.recEvents.length === 0;
+  $("rec-note").className = "note";
+  $("rec-note").textContent = MACRO.recEvents.length
+    ? `${MACRO.recEvents.length} events · ${(macroDurationMs(MACRO.recEvents) / 1000).toFixed(2)}s. Name it, then save.` +
+      (MACRO.recClamped ? " (waits clamped at 65535 ms)" : "")
+    : "Nothing was recorded — press some keys first.";
+  $("rec-time").textContent = `${(macroDurationMs(MACRO.recEvents) / 1000).toFixed(1)}s`;
+  $("rec-hint").textContent = reason === "limit"
+    ? `Event capacity reached (${MACRO_MAX_EVENTS}) — name the macro to save it, or discard.`
+    : "Recording stopped. Name the macro and save, or discard.";
+  macroRecordCount();
+  macroRecordTail();
+  // Only a deliberate stop/finish moves focus; selecting the default
+  // name means the next keystroke replaces it instead of appending.
+  setTimeout(() => {
+    const name = $("rec-name");
+    name.focus();
+    name.select();
+  }, 0);
+}
+function macroRecordSave() {
+  if (MACRO.recording) return;
+  const events = MACRO.recEvents.map(macroNormalizeEvent);
+  if (!events.length) {
+    $("rec-note").textContent = "Nothing recorded — press some keys first.";
+    $("rec-note").className = "note warn";
+    return;
+  }
+  const warnings = macroValidateEvents(events);
+  if (warnings.length) {
+    $("rec-note").textContent = warnings.join(" · ");
+    $("rec-note").className = "note warn";
+    return;
+  }
+  const name = ($("rec-name").value || "").trim();
+  if (!name) {
+    $("rec-note").textContent = "Give the macro a name.";
+    $("rec-note").className = "note warn";
+    return;
+  }
+  const store = rmLoad();
+  const p = currentProfile(store);
+  if (p.macros.some((m) => String(m.name).toLowerCase() === name.toLowerCase())) {
+    $("rec-note").textContent = "A macro with that name already exists in this profile.";
+    $("rec-note").className = "note warn";
+    return;
+  }
+  const m = { id: macroNextId(), name, events };
+  p.macros.push(m);
+  rmSave(store);
+  MACRO.selectedId = m.id;
+  macroRecordResetView();
+  macroRefresh();
+  macroNote(`saved “${name}” — assign it to a key in Keys → Macros`, "ok");
+}
+function macroRecordResetView() {
+  if (MACRO.recTimer) clearInterval(MACRO.recTimer);
+  MACRO.recTimer = null;
+  MACRO.recording = false;
+  MACRO.recLimit = false;
+  $("rec-stop").textContent = "Stop recording";
+  MACRO.recEvents = [];
+  MACRO.recHeld.clear();
+  MACRO.recHeldMark.clear();
+  $("rec-library-view").hidden = false;
+  $("rec-record-view").hidden = true;
+  $("rec-studio-meta").hidden = false;
+  $("rec-title").textContent = "Macro Studio";
+  $("rec-dot").hidden = true;
+  $("rec-time").hidden = true;
+  $("rec-time").textContent = "";
+  $("rec-close").disabled = false;
+  $("rec-live-actions").hidden = false;
+  $("rec-save-form").hidden = true;
+  $("rec-tail").textContent = "waiting for the first key…";
+  macroRecordCount();
+  $("rec-hint").textContent = "Press keys or mouse buttons in this window. Esc or Stop ends recording.";
+}
+function macroImportJson(text, fileName = "macros.json") {
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch (e) {
+    macroNote(`import failed: ${e.message}`, "warn");
+    return;
+  }
+  let incoming = [];
+  let bindings = null;
+  if (Array.isArray(data)) incoming = data;
+  else if (data && Array.isArray(data.macros)) {
+    incoming = data.macros;
+    bindings = data.macroBindings ?? null;
+  } else if (data && Array.isArray(data.profiles)) {
+    const idx = Math.min(2, Math.max(0, data.current | 0));
+    incoming = data.profiles[idx]?.macros ?? [];
+    bindings = data.profiles[idx]?.macroBindings ?? null;
+  } else if (data && typeof data === "object" && Array.isArray(data.events)) {
+    incoming = [data];
+  } else {
+    macroNote("import failed: expected a macro, an array of macros, or a profile store", "warn");
+    return;
+  }
+  const store = rmLoad();
+  const p = currentProfile(store);
+  let firstId = null;
+  try {
+    for (const raw of incoming) {
+      if (!raw || typeof raw !== "object") throw new Error("bad macro entry");
+      const name = String(raw.name ?? "Macro").trim() || "Macro";
+      let rawHex = null;
+      if (typeof raw.raw === "string") {
+        const hex = raw.raw.replace(/\s+/g, "").toLowerCase();
+        if (!/^[0-9a-f]+$/.test(hex) || hex.length !== MACRO_SLOT_BYTES * 2) {
+          throw new Error(`macro "${name}": raw slot must be ${MACRO_SLOT_BYTES} bytes`);
+        }
+        rawHex = hex;
+      }
+      const events = rawHex
+        ? []
+        : Array.isArray(raw.events) ? raw.events.map(macroNormalizeEvent) : [];
+      if (!rawHex && events.length) {
+        if (events[0].waitMs !== 0) events[0] = { ...events[0], waitMs: 0 };
+        const warnings = macroValidateEvents(events);
+        if (warnings.length) throw new Error(`macro "${name}": ${warnings.join("; ")}`);
+      }
+      const existing = p.macros.find((m) => String(m.name).toLowerCase() === name.toLowerCase());
+      if (existing) {
+        if (rawHex) {
+          existing.raw = rawHex;
+          delete existing.events;
+        } else {
+          existing.events = events;
+          delete existing.raw;
+        }
+        if (!firstId) firstId = existing.id;
+      } else {
+        const id = raw.id && !p.macros.some((m) => String(m.id) === String(raw.id)) ? String(raw.id) : macroNextId();
+        if (rawHex) p.macros.push({ id, name, raw: rawHex });
+        else p.macros.push({ id, name, events });
+        if (!firstId) firstId = id;
+      }
+    }
+    if (bindings && typeof bindings === "object" && !Array.isArray(bindings)) {
+      for (const [slot, binding] of Object.entries(bindings)) {
+        const s = Number(slot);
+        if (!Number.isInteger(s) || !KBD.keys.some((k) => k.slot === s)) continue;
+        p.macroBindings[s] = binding;
+        delete p.keymap[s];
+        delete p.dks[s];
+      }
+    }
+    macroCompileBindings(p);
+  } catch (e) {
+    macroNote(`import failed: ${e.message}`, "warn");
+    return;
+  }
+  rmSave(store);
+  MACRO.selectedId = firstId;
+  MACRO.uploaded = {};
+  macroRefresh();
+  macroNote(`imported ${incoming.length} macro${incoming.length === 1 ? "" : "s"} from ${fileName}`, "ok");
+}
+function macroExportJson() {
+  const p = currentProfile(rmLoad());
+  const payload = JSON.stringify({ version: 1, macros: p.macros }, null, 2);
+  const blob = new Blob([payload], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "m68-macros.json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+  macroNote(`exported ${p.macros.length} macro${p.macros.length === 1 ? "" : "s"}`, "ok");
+}
+function macroDeleteById(id) {
+  const store = rmLoad();
+  const p = currentProfile(store);
+  const m = id ? macroById(p, id) : null;
+  if (!m) return;
+  if (!window.confirm(`Delete macro “${m.name}”? It will be unbound from any keys.`)) return;
+  p.macros = p.macros.filter((x) => String(x.id) !== String(m.id));
+  for (const slot of Object.keys(p.macroBindings)) {
+    const b = p.macroBindings[slot];
+    const bid = typeof b === "string" ? b : b?.macro;
+    if (String(bid) === String(m.id)) delete p.macroBindings[slot];
+  }
+  rmSave(store);
+  if (String(MACRO.selectedId) === String(m.id)) MACRO.selectedId = null;
+  MACRO.bindSlot = null;
+  MACRO.draft = null;
+  MACRO.uploaded = {};
+  macroRefresh();
+  macroNote(`deleted “${m.name}”`, "ok");
+}
+function macroDeleteSelected() {
+  macroDeleteById(MACRO.selectedId);
+}
+
+
 function uploadUi(kind) {
   if (kind === "advanced") {
     return {
       btn: $("advanced-upload"), prog: $("advanced-progress"), note: advancedNote,
-      idle: "Upload keymap + Advanced keys", busy: "Uploading…",
+      idle: "Upload keymap + macros + Advanced keys", busy: "Uploading…",
+    };
+  }
+  if (kind === "macro") {
+    return {
+      btn: $("macro-upload"), prog: $("macro-progress"), note: macroKeysNote,
+      idle: "Upload keymap + macros + Advanced keys", busy: "Uploading…",
     };
   }
   return {
     btn: $("remap-upload"), prog: $("remap-progress"), note: remapNote,
-    idle: "Upload keymap + Advanced keys", busy: "Uploading…",
+    idle: "Upload keymap + macros + Advanced keys", busy: "Uploading…",
   };
 }
 function advancedSnapshot(dks) {
@@ -3261,27 +5163,66 @@ function advancedSnapshot(dks) {
   for (const [slot, b] of Object.entries(dks ?? {})) out[slot] = advancedSerializeBinding(b);
   return out;
 }
+/** Compile a profile's remaps + DKS + macros into one bank set. */
+function compileUploadProfile(p) {
+  for (const slot of Object.keys(p.macroBindings ?? {})) {
+    if (p.keymap[slot] !== undefined) throw new Error(`slot ${slot} has both a remap and a macro binding — clear one first`);
+    if (p.dks[slot] !== undefined) throw new Error(`slot ${slot} has both a DKS and a macro binding — clear one first`);
+  }
+  const macroCompiled = macroCompileBindings(p);
+  const dksCompiled = advancedCompileProfile(p);
+  const map = dksCompiled.map;
+  for (const [slotStr, idx] of Object.entries(macroCompiled.entries)) {
+    const slot = Number(slotStr);
+    const k = KBD.keys.find((x) => x.slot === slot);
+    if (!k) throw new Error(`slot ${slot} is not a physical key`);
+    map[slot * 4] = 0x10;      // macro marker
+    map[slot * 4 + 1] = k.dec; // the key's own keycode
+    map[slot * 4 + 2] = idx;   // macro bank slot
+    map[slot * 4 + 3] = 0;
+  }
+  return {
+    map,
+    dksSlots: dksCompiled.slots,
+    macroSlots: macroCompiled.slots,
+    macroEntries: macroCompiled.entries,
+  };
+}
 /** Pure Download-sequence builder: 20 keymap + 50 macro + 40 store
- *  frames, with each used 0x22 slot sent inline before the keymap
- *  packet carrying its `17 <idx>` entry. */
-function buildDownloadFrames(map, slots) {
+ *  frames. Used 0x22/0x19 slots are sent inline before the keymap packet
+ *  carrying their `17 <idx>` / `10 <keycode> <idx>` entry. */
+function buildDownloadFrames(map, dksSlots, macroSlots = []) {
   const frames = [];
-  const used = new Set();
+  const usedDks = new Set();
+  const usedMacro = new Set();
   const push = (cmd, seg, pkt, len, chunk) => {
     const p = new Uint8Array(64);
     p[0] = 1; p[1] = cmd; p[2] = seg; p[4] = pkt; p[5] = len;
     p.set(chunk, 6);
     frames.push({ f: p, pace: cmd === 0x18 ? 400 : 100 });
   };
+  const sendMacroSlot = (idx, payload) => {
+    for (let off = 0, pkt = 0; off < 256; off += 58, pkt++) {
+      const len = Math.min(58, 256 - off);
+      push(0x19, idx, pkt, len, payload.subarray(off, off + len));
+    }
+  };
   for (let off = 0, pkt = 0; off < map.length; off += 56, pkt++) {
     const end = Math.min(off + 56, map.length);
     for (let e = off; e < end; e += 4) {
-      if (map[e] !== 0x17) continue;
-      const idx = map[e + 1];
-      const payload = slots[idx];
-      if (!payload) throw new Error(`keymap slot ${e / 4} references Advanced store ${idx}, but no payload was supplied`);
-      push(0x22, idx, 0, 50, payload);
-      used.add(idx);
+      if (map[e] === 0x17) {
+        const idx = map[e + 1];
+        const payload = dksSlots[idx];
+        if (!payload) throw new Error(`keymap slot ${e / 4} references Advanced store ${idx}, but no payload was supplied`);
+        push(0x22, idx, 0, 50, payload);
+        usedDks.add(idx);
+      } else if (map[e] === 0x10) {
+        const idx = map[e + 2];
+        const payload = macroSlots[idx];
+        if (!payload) throw new Error(`keymap slot ${e / 4} references macro bank ${idx}, but no payload was supplied`);
+        sendMacroSlot(idx, payload);
+        usedMacro.add(idx);
+      }
     }
     push(0x18, 0, pkt, end - off, map.subarray(off, end));
   }
@@ -3290,14 +5231,11 @@ function buildDownloadFrames(map, slots) {
     const end = Math.min(off + 56, stock.length);
     push(0x18, 2, pkt, end - off, stock.subarray(off, end));
   }
-  for (let seg = 0; seg < 10; seg++) {
-    const z = new Uint8Array(256);
-    for (let off = 0, pkt = 0; off < 256; off += 58, pkt++) {
-      push(0x19, seg, pkt, Math.min(58, 256 - off), z.subarray(off, off + 58));
-    }
+  for (let slot = 0; slot < 10; slot++) {
+    if (!usedMacro.has(slot)) sendMacroSlot(slot, new Uint8Array(256));
   }
   for (let idx = 0; idx < 40; idx++) {
-    if (!used.has(idx)) push(0x22, idx, 0, 50, new Uint8Array(50));
+    if (!usedDks.has(idx)) push(0x22, idx, 0, 50, new Uint8Array(50));
   }
   return frames;
 }
@@ -3306,42 +5244,49 @@ async function uploadProfileKeys(ui, okMsgOverride) {
   const p = store.profiles[store.current];
   let compiled;
   try {
-    compiled = advancedCompileProfile(p);
+    compiled = compileUploadProfile(p);
   } catch (e) {
     ui.note(`compile failed: ${e.message}`, "warn");
     return;
   }
   let frames;
   try {
-    frames = buildDownloadFrames(compiled.map, compiled.slots);
+    frames = buildDownloadFrames(compiled.map, compiled.dksSlots, compiled.macroSlots);
   } catch (e) {
     ui.note(e.message, "warn");
     return;
   }
-  if (!dev) { ui.note("connect the keyboard first", "warn"); return; }
+  if (!dev && !simulated) { ui.note("connect the keyboard first", "warn"); return; }
   const nRemaps = Object.keys(p.keymap).length;
   const nBindings = Object.keys(p.dks).length;
+  const nMacros = Object.keys(p.macroBindings ?? {}).length;
   await remapSend(frames, ui, {
-    okMsg: okMsgOverride ?? `uploaded ${nRemaps} remap(s) + ${nBindings} Advanced binding(s) — board updated`,
+    okMsg: okMsgOverride ??
+      `uploaded ${nRemaps} remap(s) + ${nBindings} Advanced binding(s) + ${nMacros} macro binding(s) — board updated`,
     remapSnapshot: p.keymap,
     advancedSnapshot: advancedSnapshot(p.dks),
+    macroSnapshot: macroProfileSnapshot(p),
   });
 }
 async function remapUpload() { await uploadProfileKeys(uploadUi("remap")); }
 async function advancedUpload() { await uploadProfileKeys(uploadUi("advanced")); }
+async function macroUpload() { await uploadProfileKeys(uploadUi("macro")); }
 async function remapBoardReset() {
   // full reset: push the stock keymap AND clear the profile's staged
-  // remaps + Advanced bindings (a board reset implies a profile reset).
-  if (!dev) { remapNote("connect the keyboard first", "warn"); return; }
+  // remaps, Advanced bindings and macro bindings. The macro library is
+  // kept (it is profile-scoped content, not a board binding).
+  if (!dev && !simulated) { remapNote("connect the keyboard first", "warn"); return; }
   const store = rmLoad();
   store.profiles[store.current].keymap = {};
   store.profiles[store.current].dks = {};
+  store.profiles[store.current].macroBindings = {};
   rmSave(store);
   RM.source = null;
   ADVANCED.uploaded = {};
-  await uploadProfileKeys(uploadUi("remap"), "stock keymap + zero Advanced store written; this profile’s remaps and bindings cleared");
+  MACRO.uploaded = {};
+  await uploadProfileKeys(uploadUi("remap"), "stock keymap + zero banks written; this profile’s remaps, Advanced bindings and macro bindings cleared (macro library kept)");
 }
-async function remapSend(frames, ui, { okMsg, remapSnapshot, advancedSnapshot: advSnapshot }) {
+async function remapSend(frames, ui, { okMsg, remapSnapshot, advancedSnapshot: advSnapshot, macroSnapshot: macSnapshot }) {
   if (RM.busy) return;
   RM.busy = true;
   // hard-lock everything that could interleave: controls, caps, chips
@@ -3364,6 +5309,7 @@ async function remapSend(frames, ui, { okMsg, remapSnapshot, advancedSnapshot: a
     await new Promise((r) => setTimeout(r, 300));
     RM.uploaded = { ...remapSnapshot };
     ADVANCED.uploaded = { ...advSnapshot };
+    MACRO.uploaded = { ...(macSnapshot ?? {}) };
     unlock();
     refreshKeysUI();
     ui.note(okMsg + " (simulated — no board attached)", "ok");
@@ -3388,6 +5334,7 @@ async function remapSend(frames, ui, { okMsg, remapSnapshot, advancedSnapshot: a
   }).then(() => {
     RM.uploaded = { ...remapSnapshot };
     ADVANCED.uploaded = { ...advSnapshot };
+    MACRO.uploaded = { ...(macSnapshot ?? {}) };
     unlock();
     refreshKeysUI();
     ui.note(okMsg, "ok");
@@ -3577,11 +5524,15 @@ function enterSim() {
   drawRate();
   drawDebounce();
   resetTune();
+  lastKeySlot = null;
   ADVANCED.slot = null;
   ADVANCED.draft = null;
   ADVANCED.target = null;
   ADVANCED.pickerOpen = false;
   ADVANCED.uploaded = {};
+  MACRO.bindSlot = null;
+  MACRO.draft = null;
+  MACRO.uploaded = {};
   refreshProfiles();
   refreshKeysUI();
 }
@@ -3600,11 +5551,15 @@ function exitSim() {
   drawRate();
   drawDebounce();
   resetTune();
+  lastKeySlot = null;
   ADVANCED.slot = null;
   ADVANCED.draft = null;
   ADVANCED.target = null;
   ADVANCED.pickerOpen = false;
   ADVANCED.uploaded = {};
+  MACRO.bindSlot = null;
+  MACRO.draft = null;
+  MACRO.uploaded = {};
   deviceHydrated = false;
   $("prof-note").textContent = "";
   refreshKeysUI();
@@ -3684,8 +5639,9 @@ async function disconnectHid() {
   dev = null; connected = false; outReport = null;
   setDeviceInfo("");
   $("caption").hidden = true;
-  RM.source = null; rateCode = 8; debounceCode = DEBOUNCE_MAX;
+  RM.source = null; lastKeySlot = null; rateCode = 8; debounceCode = DEBOUNCE_MAX;
   ADVANCED.slot = null; ADVANCED.draft = null; ADVANCED.target = null; ADVANCED.pickerOpen = false; ADVANCED.uploaded = {};
+  MACRO.bindSlot = null; MACRO.draft = null; MACRO.uploaded = {};
   deviceHydrated = false;
   $("prof-note").textContent = "";
   drawRate(); drawDebounce(); resetTune(); refreshKeysUI();
@@ -3702,6 +5658,7 @@ if (navigator.hid) {
       $("caption").hidden = true;
       RM.source = null; rateCode = 8; debounceCode = DEBOUNCE_MAX;
       ADVANCED.slot = null; ADVANCED.draft = null; ADVANCED.target = null; ADVANCED.pickerOpen = false; ADVANCED.uploaded = {};
+      MACRO.bindSlot = null; MACRO.draft = null; MACRO.uploaded = {};
       deviceHydrated = false;
       $("prof-note").textContent = "";
   drawRate(); drawDebounce(); resetTune(); refreshKeysUI();
