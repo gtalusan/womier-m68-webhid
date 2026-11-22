@@ -136,7 +136,8 @@ export function targetLabel(target) {
 }
 
 /** Display name for a keymap ENTRY's byte1, by marker byte: 0 = key,
- *  7 = media (wire id'), 0x12 = mouse (button byte), else unknown. */
+ *  7 = media (wire id'), 0x12 = mouse (button byte), 0x17 = DKS store
+ *  index, else unknown. */
 export function entryLabel(marker, b1) {
   if (marker === 0x07) {
     const id = MEDIA_BY_WIRE[b1];
@@ -146,6 +147,7 @@ export function entryLabel(marker, b1) {
     const id = Object.entries(MOUSE_BTN).find(([, b]) => b === b1)?.[0];
     return id !== undefined ? `Mouse:${MOUSE_NAMES[id]}` : `Mouse:0x${b1.toString(16)}`;
   }
+  if (marker === 0x17) return `DKS:${b1}`;
   if (marker === 0) return KEY_NAME[b1] ?? `0x${b1.toString(16)}`;
   return `0x${marker.toString(16)}:0x${b1.toString(16)}`;
 }

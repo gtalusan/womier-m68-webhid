@@ -25,7 +25,17 @@ WebHID:
   Download sequence
 - **Profiles as tabs** — each profile holds its own keymap *and*
   light settings; export/import the store as JSON, or import the
-  vendor app's Profile XML
+  vendor app's Profile XML. On connect the app selects the first
+  profile whose light matches the keyboard; if none matches it uses
+  Profile 1 and says so, so a dump can't silently clobber another
+  profile.
+- **Advanced keys** — DKS, MT and TGL (the vendor's "Senior Keys"),
+  edited per key with a live behavior preview. The preview comes from
+  the same engine as the upload: it shows which actions fire at each
+  depth, whether each is a tap (no autorepeat) or a held/repeating
+  key, and why a requested hold becomes a tap (same-key reuse, no
+  interval, final event, etc.). Uploads include the 0x22 store inline
+  with the keymap, matching the vendor compiler.
 - **Press-driven effects actually react to typing** — Reactive, Ripple,
   Cross, Fireworks, Speed Respond light up from keypresses on the page
   itself
@@ -84,6 +94,45 @@ for live XML-driven custom patterns.
 Targets: any key name (`PageUp`, `PrtSc`…), `Play/Pause`, `Mute`,
 `Vol+/-`, `Next/Prev/Stop`, `ScrollUp/ScrollDown`, `LeftClick/
 RightClick/MiddleClick` — full operateType encodings in notes/14.
+
+**Senior Keys — DKS / MT / TGL** — one physical key, three binding modes
+(notes/19). Each action is one key plus 0–2 modifiers (`LShift+W`); two
+normal keys (W+A) are not representable:
+
+```
+# DKS: four depth events; --repeat makes a stage hold/repeat
+./tools/vm-run.sh dks set W --a W --b LShift+W --c W --d - --profile 0 --upload
+./tools/vm-run.sh dks set W --a W --repeat a --c A --profile 0 --upload
+
+# MT: click vs hold (mod-tap), hold time in ms
+./tools/vm-run.sh dks set W --mode mt --hold LShift+W --click W --time 150 --profile 0 --upload
+
+# TGL: each tap toggles the action on/off
+./tools/vm-run.sh dks set W --mode tgl --action W --profile 0 --upload
+
+# Explain exactly what the OS will see (tap vs hold/repeat) — no device
+./tools/vm-run.sh dks explain W --profile 0
+./tools/vm-run.sh dks explain --payload <100-hex>
+
+./tools/vm-run.sh dks list --profile 0
+./tools/vm-run.sh dks dump --profile 0   # entry + 0x22 frame + behavior, no device
+./tools/vm-run.sh dks remove W --profile 0
+```
+
+`--v1..--v4` set the DKS press/release trigger points (0.1 mm units;
+defaults 15/36/36/15 = 1.5/3.6/3.6/1.5 mm). The engine reports the
+autorepeat rules: value 1 taps, 2/3 bars hold/repeat unless a later action
+reuses the same key, the hold has no interval, or it starts on the final
+event. The web app's **Advanced** tab runs the same engine live. `keymap
+upload` includes the profile's Senior Key store; the 0x22 frames are sent
+inline with the keymap, matching the vendor compiler (notes/19).
+
+To watch what the OS receives while testing, run this in a second
+terminal (needs sudo in the VM):
+
+```
+./tools/vm-keymon.sh
+```
 
 **The commit** — one 64-byte frame:
 `[1]=0x07, [5]=0x0E, [6]=mode, [7]=brightness, [8]=speed, [9..11]=fg RGB,
@@ -175,4 +224,5 @@ Full method, disassembly, and caveats: **notes/18**.
   session layer
 - `packages/cli/` — `m68ctl` (Node, no deps)
 - `tools/vm-deploy.sh` / `tools/vm-run.sh` — run in the Parallels VM
+- `tools/vm-keymon.sh` — live evdev key monitor in the VM (DKS verification)
 - `tools/` — Ghidra scripts, macOS probe evidence, udev rule

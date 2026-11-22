@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // m68ctl — configure the Womier M68 HE from Linux.
 // Verified commands only (notes/09-session-flow.md).
-import { M68Session, CMD, HE_PARAM_SUB, buildFrame, checkResponse, hexdump, ascii, EFFECT, keymap } from "@m68/protocol";
+import { M68Session, CMD, HE_PARAM_SUB, buildFrame, checkResponse, hexdump, ascii, EFFECT, keymap, dks } from "@m68/protocol";
 import { HidrawTransport } from "./hidraw.js";
 import { loadStore, saveStore, takeProfile, PROFILE_COUNT } from "./profiles.js";
 
@@ -52,9 +52,37 @@ usage: m68ctl <command> [args]
   layout                   custom layout support flags (raw)
   keymap show              current keymap grid + remaps for a profile
   keymap set KEY=TARGET ..  remap keys: e.g. keymap set PageUp=PrintScreen
-  keymap reset             clear all remaps for a profile
+  keymap reset             clear all remaps and DKS bindings for a profile
   keymap upload            push a profile's keymap to the board (the
-                           app's Download sequence, wire-verified)
+                           app's Download sequence, wire-verified; includes
+                           the profile's DKS store)
+      --minimal            probe: keymap seg[0] only (no DKS)
+      --banks-after        probe: send DKS frames after the keymaps
+                           instead of inline (vendor order is inline)
+  dks set KEY [--mode dks|mt|tgl] ...
+                           bind a Senior Key (DKS/MT/TGL) to a physical
+                           key. ACT = key, Mod+key (up to two modifiers;
+                           bare Mod = left), or "-" for none
+      DKS (default)        --a/--b/--c/--d ACT, --v1..--v4 N (0.1 mm),
+                           --repeat a,c (hold stages), --upload
+      MT                   --hold ACT --click ACT --time MS (default 150)
+      TGL                  --action ACT
+      --upload             save then push the full Download sequence
+      --banks-after        probe: send store frames after the keymaps
+  dks explain KEY         show exactly what the OS will see (and whether
+                           a hold will autorepeat), no device needed
+  dks explain --payload <100-hex>
+                           explain a raw 50-byte Senior Key payload
+                           (vendor capture / dks raw)
+  dks list                 list a profile's Senior Key bindings + indices
+  dks remove KEY           remove a binding
+  dks clear                remove all bindings
+  dks raw KEY <hex>        firmware probe: store a literal 50-byte 0x22
+                           payload (100 hex chars) for KEY
+  dks upload [--banks-after]
+                           push keymap + Senior Key store to the board
+  dks dump                 print a profile's keymap entries + 0x22 frames
+                           and behavior reports, without opening the device
   profile list             profiles 0-2 and their remaps
   profile use <0-2>        set the current profile (default for commands)
   profile current          print the current profile index
@@ -62,7 +90,7 @@ usage: m68ctl <command> [args]
   profile export <file>    write a profile's remaps as <keyEvent> XML
   session                  full demo: every verified step, printed
 
-  --profile <0-2> applies to the keymap and profile commands only
+  --profile <0-2> applies to the keymap, dks and profile commands only
   (0-based: CLI 0/1/2 = the app's profiles 1/2/3; default = current
   profile, "profile use" to change). Profiles are an XML concept —
   the board has no profile register and holds whatever keymap was
@@ -150,6 +178,50 @@ function slotFromName(s) {
   return undefined;
 }
 
+// --- DKS helpers (notes/19) ---
+
+/** DKS action token → usage. parseTarget returns a number for keys and
+ *  "media:N"/"mouse:N" strings for non-keyboard targets (rejected by
+ *  dks.parseAction). */
+function parseDksAction(spec) {
+  return dks.parseAction(spec, parseTarget);
+}
+
+/** One-line description of a stored Senior Key binding (any mode). */
+function dksSummary(binding) {
+  if (typeof binding?.raw === "string") return `RAW ${binding.raw}`;
+  const mode = binding?.mode ?? 1;
+  if (mode === 2) {
+    return `MT hold=${dks.actionLabel(binding.hold ?? null)} ` +
+      `click=${dks.actionLabel(binding.click ?? null)} ` +
+      `time=${binding.valueTimeMs ?? 150}ms`;
+  }
+  if (mode === 3) {
+    return `TGL action=${dks.actionLabel(binding.action ?? null)}`;
+  }
+  const actions = (binding.actions ?? []).map((a) => dks.actionLabel(a));
+  while (actions.length < 4) actions.push("-");
+  const strokes = binding.strokes ?? dks.DKS_DEFAULT_STROKES;
+  const holds = (binding.repeat ?? [false, false, false, false])
+    .map((v, i) => (v ? "ABCD"[i] : null))
+    .filter(Boolean);
+  return `DKS strokes ${strokes.join("/")}  A=${actions[0]} B=${actions[1]} C=${actions[2]} D=${actions[3]}` +
+    (holds.length ? `  holds=${holds.join(",")}` : "");
+}
+
+/** Compact behavior summary for CLI output. */
+function behaviorSummary(report) {
+  return {
+    mode: report.mode,
+    summary: report.summary ?? "(no simulation)",
+    sequence: report.osSequence ?? undefined,
+    typed: report.typedSequence ?? undefined,
+    holds: report.holds?.map((h) => `${h.slot} ${h.fromPole}→${h.toPole} ${h.autorepeat}`),
+    branches: report.branches?.map((b) => `${b.when}: ${b.action} ${b.kind} (repeat ${b.autorepeat})`),
+    warnings: report.warnings?.map((w) => w.message) ?? [],
+  };
+}
+
 async function withSession(fn) {
   const t = new HidrawTransport();
   const s = new M68Session(t);
@@ -159,6 +231,28 @@ async function withSession(fn) {
   } finally {
     s.close();
   }
+}
+
+/** Compile a profile (remaps + DKS) and run the full Download upload.
+ *  dksOrder "after" is the probe fallback for the inline DKS order. */
+async function uploadProfile(profile, store, { dksOrder = "inline" } = {}) {
+  const { map, entries, slots } = dks.buildProfileKeymap(store.profiles[profile]);
+  console.error(
+    "m68ctl: uploading full Download sequence (~18 s) — do not interrupt; " +
+    "an aborted upload can leave a DKS key dead"
+  );
+  await withSession(async (s) => {
+    await s.uploadKeymap(map, { dksSlots: slots, dksOrder });
+  });
+  return {
+    profile,
+    uploaded: true,
+    remaps: Object.keys(store.profiles[profile].keymap).length,
+    dks: Object.keys(entries).length,
+    dksOrder,
+    note: "full Download sequence (0x18+0x19+0x22; DKS slots " +
+      (dksOrder === "after" ? "after the keymaps" : "sent inline") + ")",
+  };
 }
 
 async function main() {
@@ -467,7 +561,7 @@ async function main() {
       const sub = args[0];
       const { profile, args: rest } = takeProfile(args.slice(1), store);
       if (sub === "show") {
-        const map = keymap.applyRemaps(keymap.stockKeymap(), store.profiles[profile].keymap);
+        const { map, entries } = dks.buildProfileKeymap(store.profiles[profile]);
         const stock = keymap.stockKeymap();
         const remaps = [];
         for (let r = 0; r < keymap.MATRIX_ROWS; r++) {
@@ -478,6 +572,7 @@ async function main() {
             const marker = map[slot * 4];
             const kc = map[slot * 4 + 1];
             if (!marker && !kc) { cells.push("·"); continue; }
+            if (marker === dks.DKS_STORE_ENTRY) { cells.push(`DKS${kc}`); continue; }
             const name = keymap.entryLabel(marker, kc);
             if (marker !== stock[slot * 4] || kc !== stock[slot * 4 + 1]) {
               cells.push(`${name}←${keymap.SLOT_NAME[slot]}`);
@@ -488,10 +583,19 @@ async function main() {
           }
           console.log(cells.join(" "));
         }
-        out({ profile, remaps: remaps.length ? remaps : "(stock)" });
+        const dksList = Object.entries(entries).map(([slotStr, idx]) => {
+          const slot = Number(slotStr);
+          return `${keymap.SLOT_NAME[slot]} -> DKS#${idx} ${dksSummary(store.profiles[profile].dks[slot])}`;
+        });
+        out({
+          profile,
+          remaps: remaps.length ? remaps : "(stock)",
+          dks: dksList.length ? dksList : "(none)",
+        });
       } else if (sub === "set") {
         const uploadFlag = rest.includes("--upload");
-        const pairs = rest.filter((p) => p !== "--upload");
+        const banksAfter = rest.includes("--banks-after");
+        const pairs = rest.filter((p) => p !== "--upload" && p !== "--banks-after");
         if (!pairs.length) fail("keymap set KEY=TARGET ... (e.g. keymap set PageUp=PrintScreen)");
         const overrides = {};
         for (const pair of pairs) {
@@ -514,41 +618,358 @@ async function main() {
         const changed = [];
         for (const [slot, target] of Object.entries(overrides)) {
           const old = store.profiles[profile].keymap[slot];
+          const hadDks = Object.prototype.hasOwnProperty.call(store.profiles[profile].dks, slot);
+          if (hadDks) delete store.profiles[profile].dks[slot];
           store.profiles[profile].keymap[slot] = target;
           changed.push(
             `${keymap.SLOT_NAME[slot]} -> ${keymap.targetLabel(target)}` +
-            (old !== undefined ? ` (was ${keymap.targetLabel(old)})` : "")
+            (old !== undefined ? ` (was ${keymap.targetLabel(old)})` : "") +
+            (hadDks ? " (removed DKS binding)" : "")
           );
         }
         saveStore(store);
         if (uploadFlag) {
-          await withSession(async (s) => {
-            const map = keymap.applyRemaps(keymap.stockKeymap(), store.profiles[profile].keymap);
-            await s.uploadKeymap(map);
-            out({ profile, uploaded: true, changed, note: "full Download sequence (0x18+0x19+0x22)" });
-          });
+          out({ ...(await uploadProfile(profile, store, { dksOrder: banksAfter ? "after" : "inline" })), changed });
         } else {
           out({ profile, stored: true, changed, note: "use `keymap upload` to push to the board" });
         }
       } else if (sub === "reset") {
         const n = Object.keys(store.profiles[profile].keymap).length;
+        const d = Object.keys(store.profiles[profile].dks).length;
         store.profiles[profile].keymap = {};
+        store.profiles[profile].dks = {};
         saveStore(store);
-        out({ profile, reset: true, cleared: n });
+        out({ profile, reset: true, cleared: n, dksCleared: d });
       } else if (sub === "upload") {
         const minimal = rest.includes("--minimal"); // probe P1: seg[0] only
-        await withSession(async (s) => {
-          const map = keymap.applyRemaps(keymap.stockKeymap(), store.profiles[profile].keymap);
-          if (minimal) {
-            await s.uploadKeymapMinimal(map);
-          } else {
-            await s.uploadKeymap(map);
+        const banksAfter = rest.includes("--banks-after");
+        if (minimal) {
+          if (Object.keys(store.profiles[profile].dks).length) {
+            fail("keymap upload --minimal is a keymap-only probe; use the full upload for DKS bindings");
           }
+          await withSession(async (s) => {
+            const map = keymap.applyRemaps(keymap.stockKeymap(), store.profiles[profile].keymap);
+            await s.uploadKeymapMinimal(map);
+          });
           const n = Object.keys(store.profiles[profile].keymap).length;
-          out({ profile, uploaded: true, remaps: n, note: minimal ? "PROBE: 0x18 seg[0] only" : "full Download sequence (0x18+0x19+0x22)" });
-        });
+          out({ profile, uploaded: true, remaps: n, note: "PROBE: 0x18 seg[0] only" });
+        } else {
+          out(await uploadProfile(profile, store, { dksOrder: banksAfter ? "after" : "inline" }));
+        }
       } else {
         fail("keymap: unknown subcommand (show|set|reset|upload)");
+      }
+      break;
+    }
+
+    case "dks": {
+      const store = loadStore();
+      const sub = args[0];
+      const { profile, args: rest } = takeProfile(args.slice(1), store);
+      const p = store.profiles[profile];
+      if (sub === "set") {
+        const keyName = rest.shift();
+        if (!keyName) {
+          fail("dks set KEY [--mode dks|mt|tgl] ... (see help)");
+        }
+        const slot = slotFromName(keyName);
+        if (slot === undefined) fail(`dks set: "${keyName}" is not a physical key`);
+        const existing = p.dks[slot];
+
+        // Parse flags first: flags are mode-specific and must not mix.
+        const flags = {};
+        let upload = false;
+        let banksAfter = false;
+        let mode = 1; // `dks set` defaults to DKS; pass --mode for MT/TGL
+        for (let i = 0; i < rest.length; i++) {
+          const flag = rest[i];
+          if (flag === "--upload") { upload = true; continue; }
+          if (flag === "--banks-after") { banksAfter = true; continue; }
+          if (flag === "--mode") {
+            const val = rest[++i];
+            if (val === "dks" || val === "1") mode = 1;
+            else if (val === "mt" || val === "2") mode = 2;
+            else if (val === "tgl" || val === "3") mode = 3;
+            else fail("dks set: --mode must be dks, mt or tgl");
+            continue;
+          }
+          const val = rest[++i];
+          if (val === undefined) fail(`dks set: ${flag} needs a value`);
+          flags[flag] = val;
+        }
+        const DKS_FLAGS = new Set(["--a", "--b", "--c", "--d", "--v1", "--v2", "--v3", "--v4", "--repeat"]);
+        const MT_FLAGS = new Set(["--hold", "--click", "--time"]);
+        const TGL_FLAGS = new Set(["--action"]);
+        const allowed = mode === 1 ? DKS_FLAGS : mode === 2 ? MT_FLAGS : TGL_FLAGS;
+        for (const flag of Object.keys(flags)) {
+          if (!allowed.has(flag)) {
+            fail(`dks set: ${flag} is not valid for --mode ${mode === 1 ? "dks" : mode === 2 ? "mt" : "tgl"}`);
+          }
+        }
+
+        let binding;
+        if (mode === 1) {
+          const base = existing?.mode === 1 ? existing : {};
+          const actions = [0, 1, 2, 3].map((i) => base.actions?.[i] ?? null);
+          const strokes = [0, 1, 2, 3].map(
+            (i) => base.strokes?.[i] ?? dks.DKS_DEFAULT_STROKES[i]
+          );
+          const repeat = [0, 1, 2, 3].map((i) => !!base.repeat?.[i]);
+          const actionFlag = { "--a": 0, "--b": 1, "--c": 2, "--d": 3 };
+          const strokeFlag = { "--v1": 0, "--v2": 1, "--v3": 2, "--v4": 3 };
+          for (const [flag, val] of Object.entries(flags)) {
+            if (flag in actionFlag) {
+              actions[actionFlag[flag]] = parseDksAction(val);
+            } else if (flag in strokeFlag) {
+              const n = Number(val);
+              if (!Number.isInteger(n) || n < 0 || n > 255) {
+                fail(`dks set: ${flag} must be 0-255 (0.1 mm units)`);
+              }
+              strokes[strokeFlag[flag]] = n;
+            } else if (flag === "--repeat") {
+              const spec = String(val).trim().toLowerCase();
+              if (spec === "-" || spec === "none") {
+                repeat.fill(false);
+              } else {
+                const next = [false, false, false, false];
+                for (const token of spec.split(",").map((t) => t.trim()).filter(Boolean)) {
+                  const idx = "abcd".indexOf(token) !== -1
+                    ? "abcd".indexOf(token)
+                    : /^[1-4]$/.test(token) ? Number(token) - 1 : -1;
+                  if (idx === -1) fail(`dks set: --repeat "${token}" is not a stage (a-d or 1-4)`);
+                  next[idx] = true;
+                }
+                repeat.splice(0, 4, ...next);
+              }
+            }
+          }
+          if (!actions.some((a) => a !== null)) {
+            fail("dks set: at least one of --a/--b/--c/--d must be non-empty");
+          }
+          if (strokes[0] > strokes[1]) {
+            fail("dks set: --v1 (press top) must be <= --v2 (press bottom)");
+          }
+          if (strokes[3] > strokes[2]) {
+            fail("dks set: --v4 (release top) must be <= --v3 (release bottom)");
+          }
+          binding = { mode: 1, actions, strokes, repeat };
+        } else if (mode === 2) {
+          const base = existing?.mode === 2 ? existing : {};
+          const hold = "--hold" in flags ? parseDksAction(flags["--hold"]) : base.hold ?? null;
+          const click = "--click" in flags ? parseDksAction(flags["--click"]) : base.click ?? null;
+          const valueTimeMs = "--time" in flags ? Number(flags["--time"]) : base.valueTimeMs ?? 150;
+          if (!Number.isInteger(valueTimeMs) || valueTimeMs < 0 || valueTimeMs > 2550) {
+            fail("dks set --mode mt: --time must be 0-2550 ms");
+          }
+          if (!hold && !click) {
+            fail("dks set --mode mt: at least one of --hold/--click must be non-empty");
+          }
+          binding = { mode: 2, hold, click, valueTimeMs };
+        } else {
+          const base = existing?.mode === 3 ? existing : {};
+          const action = "--action" in flags ? parseDksAction(flags["--action"]) : base.action ?? null;
+          if (!action) fail("dks set --mode tgl: --action must be non-empty");
+          binding = { mode: 3, action };
+        }
+
+        const hadRemap = Object.prototype.hasOwnProperty.call(p.keymap, slot);
+        const nextKeymap = { ...p.keymap };
+        delete nextKeymap[slot];
+        const nextDks = { ...p.dks, [slot]: binding };
+        const compiled = dks.compileDks(nextDks); // validates slot, mode + cap
+        const report = dks.explainSeniorIntent(binding);
+        p.keymap = nextKeymap;
+        p.dks = nextDks;
+        saveStore(store);
+        const summary = {
+          profile,
+          key: keyName,
+          slot,
+          mode: mode === 1 ? "dks" : mode === 2 ? "mt" : "tgl",
+          dksIndex: compiled.entries[slot],
+          binding: dksSummary(binding),
+          behavior: behaviorSummary(report),
+          replacedRemap: hadRemap,
+          note: "stored; use `dks upload` (or --upload) to apply",
+        };
+        if (upload) {
+          out({
+            ...summary,
+            ...(await uploadProfile(profile, store, { dksOrder: banksAfter ? "after" : "inline" })),
+            note: "uploaded: full Download sequence (0x18+0x19+0x22; Senior Key slots " +
+              (banksAfter ? "after the keymaps" : "sent inline") + ")",
+          });
+        } else {
+          out(summary);
+        }
+      } else if (sub === "explain") {
+        // Offline behavior report for a stored binding or a raw payload.
+        let report;
+        let keyName = null;
+        const payloadIdx = rest.indexOf("--payload");
+        if (payloadIdx !== -1) {
+          const hex = (rest[payloadIdx + 1] ?? "").toLowerCase();
+          if (!/^[0-9a-f]+$/.test(hex) || hex.length !== 100) {
+            fail("dks explain --payload needs 100 hex chars (50 bytes)");
+          }
+          report = dks.explainSeniorPayload(Buffer.from(hex, "hex"));
+          report.payload = Buffer.from(hex, "hex");
+        } else {
+          keyName = rest[0];
+          if (!keyName) fail("dks explain KEY | dks explain --payload <100-hex>");
+          const slot = slotFromName(keyName);
+          if (slot === undefined) fail(`dks explain: "${keyName}" is not a physical key`);
+          const binding = p.dks[slot];
+          if (!binding) fail(`dks explain: ${keyName} has no Senior Key binding`);
+          if (typeof binding.raw === "string") {
+            report = dks.explainSeniorPayload(Buffer.from(binding.raw, "hex"));
+            report.payload = Buffer.from(binding.raw, "hex");
+          } else {
+            report = dks.explainSeniorIntent(binding);
+          }
+        }
+        out({
+          profile,
+          key: keyName ?? undefined,
+          ...behaviorSummary(report),
+          osSequence: report.osSequence,
+          holds: report.holds,
+          branches: report.branches,
+          caveats: report.caveats,
+          payload: report.payload?.toString("hex"),
+        });
+      } else if (sub === "raw") {
+        // Firmware probe: store a literal 50-byte 0x22 payload for a key.
+        const keyName = rest[0];
+        const hex = (rest[1] ?? "").toLowerCase();
+        if (!keyName || !hex) {
+          fail("dks raw KEY <100-hex-chars> [--upload] [--banks-after]");
+        }
+        if (!/^[0-9a-f]+$/.test(hex) || hex.length !== 100) {
+          fail("dks raw: payload must be 100 hex chars (50 bytes)");
+        }
+        const slot = slotFromName(keyName);
+        if (slot === undefined) fail(`dks raw: "${keyName}" is not a physical key`);
+        const hadRemap = Object.prototype.hasOwnProperty.call(p.keymap, slot);
+        const nextKeymap = { ...p.keymap };
+        delete nextKeymap[slot];
+        const nextDks = { ...p.dks, [slot]: { raw: hex } };
+        const compiled = dks.compileDks(nextDks);
+        p.keymap = nextKeymap;
+        p.dks = nextDks;
+        saveStore(store);
+        const upload = rest.includes("--upload");
+        const banksAfter = rest.includes("--banks-after");
+        const summary = {
+          profile,
+          key: keyName,
+          slot,
+          dksIndex: compiled.entries[slot],
+          raw: true,
+          bytes: 50,
+          replacedRemap: hadRemap,
+          note: "stored raw payload; use `dks upload` (or --upload) to apply",
+        };
+        if (upload) {
+          out({
+            ...summary,
+            ...(await uploadProfile(profile, store, { dksOrder: banksAfter ? "after" : "inline" })),
+            note: "uploaded raw payload: full Download sequence",
+          });
+        } else {
+          out(summary);
+        }
+      } else if (sub === "list") {
+        const bindings = p.dks;
+        const slots = Object.keys(bindings).map(Number).sort((a, b) => a - b);
+        if (!slots.length) {
+          out({ profile, dks: "(none)", max: dks.DKS_SLOTS });
+          break;
+        }
+        const { entries } = dks.compileDks(bindings);
+        for (const slot of slots) {
+          console.log(`  Senior#${entries[slot]}  ${keymap.SLOT_NAME[slot]}  ${dksSummary(bindings[slot])}`);
+        }
+        out({ profile, dks: slots.length, max: dks.DKS_SLOTS, note: "store indices are assigned in slot order" });
+      } else if (sub === "remove") {
+        const keyName = rest[0];
+        if (!keyName) fail("dks remove KEY");
+        const slot = slotFromName(keyName);
+        if (slot === undefined) fail(`dks remove: "${keyName}" is not a physical key`);
+        if (!Object.prototype.hasOwnProperty.call(p.dks, slot)) {
+          fail(`dks remove: ${keyName} has no DKS binding`);
+        }
+        delete p.dks[slot];
+        saveStore(store);
+        out({
+          profile,
+          key: keyName,
+          slot,
+          removed: true,
+          remaining: Object.keys(p.dks).length,
+          note: "use `dks upload` to apply",
+        });
+      } else if (sub === "clear") {
+        const n = Object.keys(p.dks).length;
+        p.dks = {};
+        saveStore(store);
+        out({ profile, cleared: n, note: "use `dks upload` to apply" });
+      } else if (sub === "upload") {
+        const banksAfter = rest.includes("--banks-after");
+        out(await uploadProfile(profile, store, { dksOrder: banksAfter ? "after" : "inline" }));
+      } else if (sub === "dump") {
+        const { entries, slots } = dks.compileDks(p.dks);
+        const bindings = Object.entries(entries).map(([slotStr, idx]) => {
+          const slot = Number(slotStr);
+          const payload = slots[idx];
+          const parsed = dks.parseSeniorPayload(payload);
+          const report = dks.explainSeniorPayload(payload);
+          const pkt = Buffer.alloc(62);
+          pkt[0] = idx; // frame[2]
+          pkt[3] = payload.length; // frame[5]
+          payload.copy(pkt, 4); // frame[6..55]
+          const row = {
+            slot,
+            key: keymap.SLOT_NAME[slot],
+            dksIndex: idx,
+            mode: payload[0],
+            modeName: payload[0] === 1 ? "dks" : payload[0] === 2 ? "mt" : payload[0] === 3 ? "tgl" : "unknown",
+            raw: typeof p.dks[slot].raw === "string" ? true : undefined,
+            keymapEntry: Buffer.from([dks.DKS_STORE_ENTRY, idx, 0, 0]).toString("hex"),
+            payload: payload.toString("hex"),
+            frame: buildFrame(CMD.KEYMAP_AUX, pkt).toString("hex"),
+            behavior: behaviorSummary(report),
+          };
+          if (parsed.mode === 1) {
+            row.strokes = parsed.strokes;
+            row.actions = parsed.actions.map((a) => dks.actionLabel(a));
+            row.values = [...payload.subarray(1, 5)];
+            row.actionBytes = [0, 1, 2, 3].map((i) =>
+              payload.subarray(5 + i * 8, 9 + i * 8).toString("hex")
+            );
+            row.routing = parsed.routing;
+          } else if (parsed.mode === 2) {
+            row.hold = dks.actionLabel(parsed.hold);
+            row.click = dks.actionLabel(parsed.click);
+            row.valueTimeMs = parsed.valueTimeMs;
+            row.valueTimeByte = parsed.valueTimeByte;
+            row.actionBytes = [
+              payload.subarray(1, 5).toString("hex"),
+              payload.subarray(5, 9).toString("hex"),
+            ];
+          } else if (parsed.mode === 3) {
+            row.action = dks.actionLabel(parsed.action);
+            row.actionBytes = [payload.subarray(1, 5).toString("hex")];
+          }
+          return row;
+        });
+        console.log(JSON.stringify({
+          profile,
+          bindings,
+          note: "keymapEntry = seg-0 4-byte entry; frame = 64-byte wire 0x22 report",
+        }, null, 2));
+      } else {
+        fail("dks: unknown subcommand (set|explain|raw|list|remove|clear|upload|dump)");
       }
       break;
     }
@@ -561,7 +982,8 @@ async function main() {
           const remaps = Object.entries(store.profiles[i].keymap).map(
             ([slot, kc]) => `${keymap.SLOT_NAME[slot]} -> ${keymap.targetLabel(kc)}`
           );
-          console.log(`  profile ${i}${i === store.current ? " *" : ""}: remaps=${remaps.length ? remaps.join(", ") : "(none)"}`);
+          const dksN = Object.keys(store.profiles[i].dks).length;
+          console.log(`  profile ${i}${i === store.current ? " *" : ""}: remaps=${remaps.length ? remaps.join(", ") : "(none)"} dks=${dksN}`);
         }
         out({ current: store.current });
       } else if (sub === "use") {
@@ -610,7 +1032,17 @@ async function main() {
           });
           const xml = `<?xml version="1.0" encoding="UTF-8" ?>\n<Parameters profileIndex="${profile + 1}">\n<config index="${profile + 1}" name="Profile${profile + 1}" proFileAppName="" proFileAppIco="">\n<keyEvent>\n${items.map((i) => "    " + i).join("\n")}\n</keyEvent>\n</config>\n</Parameters>\n`;
           fs.writeFileSync(file, xml);
-          out({ profile, exported: true, file, items: items.length, note: "app-shaped <keyEvent> section; best-effort" });
+          const dksN = Object.keys(store.profiles[profile].dks).length;
+          out({
+            profile,
+            exported: true,
+            file,
+            items: items.length,
+            dksNotExported: dksN,
+            note: dksN
+              ? "app-shaped <keyEvent> section; DKS bindings live in SeniorKeyConfig.xml and are not exported"
+              : "app-shaped <keyEvent> section; best-effort",
+          });
         }
       } else {
         fail("profile: unknown subcommand (list|use|current|import|export)");

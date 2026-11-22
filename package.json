@@ -7,6 +7,7 @@
   ],
   "scripts": {
     "deploy:vm": "tools/vm-deploy.sh",
-    "vm": "tools/vm-run.sh"
+    "vm": "tools/vm-run.sh",
+    "test": "node --test packages/protocol/test/*.test.js"
   }
 }

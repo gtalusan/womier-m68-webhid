@@ -238,14 +238,55 @@ export class M68Session {
    * banks (probe P1 — notes/12 — validates whether faster works).
    * Write-only; drains any device ACKs afterwards (probe P0).
    *
+   * DKS ordering (notes/19, FUN_00471ce0): the vendor sends each
+   * slot's 0x22 frame inline while the `17 <storeIdx>` keymap entry is
+   * being compiled — i.e. before the keymap packet containing that
+   * entry is flushed. We mirror that; after both keymap segments the
+   * remaining store slots are zero-filled (the app's counter-to-39
+   * clear pass).
+   *
    * @param {Buffer} customMap 528 bytes (132 × 4-byte entries) —
-   *   build with keymap.applyRemaps(stockKeymap(), overrides).
+   *   build with dks.buildProfileKeymap(profile).map.
+   * @param {{dksSlots?: Buffer[], dksOrder?: "inline"|"after"}} [options]
+   *   dksSlots: 0..40 50-byte payloads indexed by DKS store slot
+   *   (dks.compileDks(...).slots). dksOrder: "inline" (default, vendor
+   *   order) sends each slot while its keymap entry is compiled;
+   *   "after" is the probe fallback (banks after both keymaps).
+   *   paceMs overrides the vendor pacing (tests only).
    */
-  async uploadKeymap(customMap) {
+  async uploadKeymap(customMap, { dksSlots = [], dksOrder = "inline", paceMs = null } = {}) {
     if (!Buffer.isBuffer(customMap) || customMap.length !== 132 * 4) {
       throw new Error("customMap must be 528 bytes (132 entries)");
     }
-    const sendChunks = async (wire, seg, data, chunkSize, paceMs) => {
+    if (dksOrder !== "inline" && dksOrder !== "after") {
+      throw new Error('dksOrder must be "inline" or "after"');
+    }
+    if (paceMs !== null && (!Number.isFinite(paceMs) || paceMs < 0)) {
+      throw new Error("paceMs must be a non-negative number");
+    }
+    if (!Array.isArray(dksSlots) || dksSlots.length > 40) {
+      throw new Error("dksSlots must be an array of at most 40 payloads");
+    }
+    for (let i = 0; i < dksSlots.length; i++) {
+      if (!Buffer.isBuffer(dksSlots[i]) || dksSlots[i].length !== 50) {
+        throw new Error(`dksSlots[${i}] must be a 50-byte Buffer`);
+      }
+    }
+    const stock = stockKeymap();
+    // Validate every `17 idx` entry before writing anything, so a bad
+    // store reference cannot leave a partial upload on the device.
+    const usedDks = new Set();
+    for (const map of [customMap, stock]) {
+      for (let slot = 0; slot < 132; slot++) {
+        if (map[slot * 4] !== 0x17) continue;
+        const idx = map[slot * 4 + 1];
+        if (!dksSlots[idx]) {
+          throw new Error(`keymap slot ${slot} references DKS store ${idx}, but no payload was supplied`);
+        }
+        usedDks.add(idx);
+      }
+    }
+    const sendChunks = async (wire, seg, data, chunkSize, defaultPaceMs) => {
       for (let off = 0, pkt = 0; off < data.length; off += chunkSize, pkt++) {
         const chunk = data.subarray(off, Math.min(off + chunkSize, data.length));
         const p = Buffer.alloc(62);
@@ -255,16 +296,57 @@ export class M68Session {
         p[3] = chunk.length; // frame[5]
         chunk.copy(p, 4); // frame[6..]
         await this.t.write(buildFrame(wire, p));
-        await sleep(paceMs);
+        await sleep(paceMs ?? defaultPaceMs);
       }
     };
-    await sendChunks(CMD.ONBOARD_DATA, 0, customMap, 14 * 4, 400);
-    await sendChunks(CMD.ONBOARD_DATA, 2, stockKeymap(), 14 * 4, 400);
+    const sendDksSlot = async (idx, payload) => {
+      const p = Buffer.alloc(62);
+      p[0] = idx; // frame[2] store index
+      p[1] = 0; // frame[3]
+      p[2] = 0; // frame[4] packet#
+      p[3] = payload.length; // frame[5]
+      payload.copy(p, 4); // frame[6..55]
+      await this.t.write(buildFrame(CMD.KEYMAP_AUX, p));
+      await sleep(paceMs ?? 100);
+    };
+    const sendKeymap = async (map, seg) => {
+      const CHUNK = 14 * 4;
+      for (let off = 0, pkt = 0; off < map.length; off += CHUNK, pkt++) {
+        const end = Math.min(off + CHUNK, map.length);
+        // The vendor sends the DKS frame inline, before the keymap
+        // packet containing its entry is flushed.
+        if (dksOrder === "inline") {
+          for (let e = off; e < end; e += 4) {
+            if (map[e] === 0x17) await sendDksSlot(map[e + 1], dksSlots[map[e + 1]]);
+          }
+        }
+        const chunk = map.subarray(off, end);
+        const p = Buffer.alloc(62);
+        p[0] = seg; // frame[2]
+        p[1] = 0; // frame[3]
+        p[2] = pkt; // frame[4]
+        p[3] = chunk.length; // frame[5]
+        chunk.copy(p, 4); // frame[6..]
+        await this.t.write(buildFrame(CMD.ONBOARD_DATA, p));
+        await sleep(paceMs ?? 400);
+      }
+    };
+    await sendKeymap(customMap, 0);
+    await sendKeymap(stock, 2);
     for (let seg = 0; seg < 10; seg++) {
       await sendChunks(CMD.SENIOR_KEY, seg, Buffer.alloc(256), 58, 100);
     }
-    for (let pkt = 0; pkt < 40; pkt++) {
-      await sendChunks(CMD.KEYMAP_AUX, pkt, Buffer.alloc(50), 50, 100);
+    // Zero-fill the store slots not already sent inline (the app clears
+    // from its store counter up to slot 39 after both keymaps). The
+    // "after" probe sends the whole bank here instead.
+    if (dksOrder === "after") {
+      for (let idx = 0; idx < 40; idx++) {
+        await sendDksSlot(idx, dksSlots[idx] ?? Buffer.alloc(50));
+      }
+    } else {
+      for (let idx = 0; idx < 40; idx++) {
+        if (!usedDks.has(idx)) await sendDksSlot(idx, Buffer.alloc(50));
+      }
     }
     await this.drain();
   }

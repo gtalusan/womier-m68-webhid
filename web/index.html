@@ -231,6 +231,28 @@
   .key.staged span { color: var(--warn); }
   .key.uploaded .face { outline: 1px solid var(--ok); outline-offset: 1px; }
   .key.uploaded span { color: var(--ok); }
+  /* Advanced Keys marks are separate from remap staged/uploaded so the
+     two refresh paths cannot wipe each other. */
+  .key.advanced .face { outline: 1px dashed var(--accent); outline-offset: 1px; }
+  .key.advanced.advanced-uploaded .face { outline: 1px solid var(--ok); }
+  .key.advanced-sel .face { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .advanced-stage {
+    border: 1px solid var(--frame); border-radius: 8px; padding: 8px;
+    margin-top: 8px; background: var(--bg-3);
+  }
+  .advanced-stage .head { display: flex; align-items: center; gap: 8px; }
+  .advanced-stage .head b { flex: 1; font-size: 0.72rem; font-weight: 500; color: var(--fg); }
+  .advanced-stage .head .toggle { flex: none; }
+  .advanced-stage .meta { margin-top: 4px; font-size: 0.64rem; color: var(--fg-dim); }
+  .advanced-stage .depth { width: 4.2em; font: 500 0.68rem var(--font-data); background: var(--bg-2); color: var(--fg); border: 1px solid var(--frame); border-radius: 5px; padding: 2px 4px; }
+  .advanced-preview {
+    font-family: var(--font-data); font-size: 0.7rem; color: var(--fg);
+    line-height: 1.6; white-space: pre-wrap; background: var(--bg-3);
+    border: 1px solid var(--frame); border-radius: 8px; padding: 8px;
+  }
+  .advanced-preview .warn { color: var(--warn); }
+  .advanced-preview .ok { color: var(--ok); }
+  .advanced-picker { margin-top: 12px; }
   /* profile is the main context selector — a full-width tab bar above
      the layout so effects/remaps always read as per-profile settings */
   .profile-bar {
@@ -274,20 +296,24 @@
   }
   .staged .x:hover { color: var(--warn); border-color: var(--warn); }
   #remap-upload, #remap-reset-board, #remap-reset-prof,
-  #tune-apply, #tune-apply-all, #tune-reset-key, #tune-reset-all {
+  #tune-apply, #tune-apply-all, #tune-reset-key, #tune-reset-all,
+  #advanced-upload, #advanced-remove, #advanced-clear {
     font: 500 0.72rem var(--font-body); cursor: pointer;
     background: var(--bg-3); color: var(--fg); border: 1px solid var(--frame);
     border-radius: 6px; padding: 5px 12px;
   }
-  #tune-apply:disabled, #tune-apply-all:disabled, #tune-reset-key:disabled, #tune-reset-all:disabled {
+  #tune-apply:disabled, #tune-apply-all:disabled, #tune-reset-key:disabled, #tune-reset-all:disabled,
+  #advanced-remove:disabled, #advanced-clear:disabled, #advanced-upload:disabled {
     opacity: 0.45; cursor: default;
   }
   input[type="range"] { flex: 1; min-width: 80px; accent-color: var(--accent); }
   .val { font-family: var(--font-data); font-size: 0.7rem; color: var(--fg); min-width: 3.6em; text-align: right; }
   #remap-upload:hover { border-color: var(--ok); }
   #remap-reset-board:hover, #remap-reset-prof:hover { border-color: var(--warn); }
+  #advanced-upload:hover { border-color: var(--ok); }
+  #advanced-remove:hover, #advanced-clear:hover { border-color: var(--warn); }
   .actions { display: flex; flex-wrap: wrap; gap: 6px; }
-  #remap-progress {
+  #remap-progress, #advanced-progress {
     height: 4px; width: 0; background: var(--ok);
     border-radius: 2px; margin-top: 8px; transition: width 120ms;
   }
@@ -296,6 +322,7 @@
   .chip[disabled] { opacity: 0.5; pointer-events: none; }
   #sim-toggle[data-on="true"] { border-color: var(--warn); color: var(--warn); }
   #remap-upload.busy { border-color: var(--ok); color: var(--ok); }
+  #advanced-upload.busy { border-color: var(--ok); color: var(--ok); }
   .note { font-size: 0.72rem; color: var(--fg-dim); margin-top: 8px; }
   .note.warn { color: var(--warn); }
   .note.ok { color: var(--ok); }
@@ -439,6 +466,7 @@
       <button id="prof-import" type="button" class="minibtn" title="Load our JSON or the app's Profile XML">Import</button>
       <input type="file" id="prof-file" accept=".json,.xml" hidden>
     </div>
+    <div class="note" id="prof-note"></div>
   </div>
 
   <div class="layout">
@@ -497,6 +525,7 @@
           <div class="dirs" id="key-tabs">
             <button type="button" class="dir sel" data-mode="remap">Remap</button>
             <button type="button" class="dir" data-mode="tune">Tune</button>
+            <button type="button" class="dir" data-mode="advanced">Advanced</button>
           </div>
         </div>
         <div id="remap-tab">
@@ -513,8 +542,8 @@
             <div class="staged" id="remap-staged">(none)</div>
           </div>
           <div class="actions">
-            <button id="remap-upload" type="button" title="Write this profile’s remapped keymap to the board">Upload keymap to board</button>
-            <button id="remap-reset-board" type="button" title="Write the stock keymap to the board and clear this profile’s remaps">Restore stock keymap</button>
+            <button id="remap-upload" type="button" title="Write this profile's remapped keymap and Advanced Key store to the board">Upload keymap + Advanced keys</button>
+            <button id="remap-reset-board" type="button" title="Write the stock keymap and zero Advanced store to the board, and clear this profile's remaps and bindings">Restore stock keymap</button>
             <button id="remap-reset-prof" type="button" title="Clear this profile’s staged remaps locally (no board write)">Clear profile remaps</button>
           </div>
           <div class="progress" id="remap-progress" hidden></div>
@@ -548,6 +577,36 @@
           </div>
           <div class="note" id="tune-note"></div>
           <div class="note" id="tune-hint">board-side per-key setting · not stored in the profile JSON</div>
+        </div>
+        <div id="advanced-tab" hidden>
+          <div class="row">
+            <label>Mode</label>
+            <div class="dirs" id="advanced-modes">
+              <button type="button" class="dir sel" data-advanced-mode="1">DKS</button>
+              <button type="button" class="dir" data-advanced-mode="2">MT</button>
+              <button type="button" class="dir" data-advanced-mode="3">TGL</button>
+            </div>
+          </div>
+          <div class="row">
+            <label>Selection</label>
+            <span class="sel-label" id="advanced-sel-label">click a key on the board</span>
+          </div>
+          <div id="advanced-form"></div>
+          <div id="advanced-picker" class="advanced-picker" hidden></div>
+          <div class="subhead">Behavior</div>
+          <div id="advanced-preview" class="advanced-preview">select a key to see what the OS will receive</div>
+          <div class="row">
+            <label>Staged</label>
+            <div class="staged" id="advanced-staged">(none)</div>
+          </div>
+          <div class="actions">
+            <button id="advanced-upload" type="button" title="Write this profile's keymap and Advanced Key store to the board">Upload keymap + Advanced keys</button>
+            <button id="advanced-remove" type="button" disabled>Remove binding</button>
+            <button id="advanced-clear" type="button" disabled>Clear profile bindings</button>
+          </div>
+          <div id="advanced-progress" hidden></div>
+          <div class="note" id="advanced-note"></div>
+          <div class="meta" id="advanced-hint">One key + up to 2 modifiers; two normal keys (W+A) are not representable. OS autorepeat starts after the host's typematic delay.</div>
         </div>
       </div>
       <div class="panel" id="device-panel">
@@ -800,9 +859,10 @@ function rmLoad() {
     return { current: Math.min(2, Math.max(0, s.current | 0)),
              profiles: s.profiles.slice(0, 3).map((p) => ({
                keymap: p?.keymap && typeof p.keymap === "object" ? p.keymap : {},
+               dks: p?.dks && typeof p.dks === "object" && !Array.isArray(p.dks) ? p.dks : {},
                light: p?.light && typeof p.light === "object" ? p.light : null,
              })) };
-  } catch { return { current: 0, profiles: [{ keymap: {}, light: null }, { keymap: {}, light: null }, { keymap: {}, light: null }] }; }
+  } catch { return { current: 0, profiles: [{ keymap: {}, dks: {}, light: null }, { keymap: {}, dks: {}, light: null }, { keymap: {}, dks: {}, light: null }] }; }
 }
 function rmSave(s) { try { localStorage.setItem(RM_STORE_KEY, JSON.stringify(s)); } catch {} }
 let RM = { source: null, uploaded: {}, busy: false };
@@ -811,6 +871,680 @@ function effAction(store, slot) {
   const k = KBD.keys.find((x) => x.slot === slot);
   return k ? k.dec : 0;
 }
+
+// ---- Advanced Keys engine (DKS/MT/TGL) ----
+// Mirrors packages/protocol/src/dks-behavior.js. The web app has no
+// build step, so this copy is kept deliberately close to the protocol
+// module; the Node tests are the source of truth.
+const ADVANCED_MODE = { DKS: 1, MT: 2, TGL: 3 };
+const ADVANCED_DEFAULT_STROKES = [15, 36, 36, 15];
+const ADVANCED_SLOT_BYTES = 50;
+const ADVANCED_POLE_NAMES = ["light press", "bottom out", "release halfway", "full release"];
+const ADVANCED_SLOT_NAMES = ["A", "B", "C", "D"];
+const ADVANCED_MOD_NAMES = {
+  0xe0: "LCtrl", 0xe1: "LShift", 0xe2: "LAlt", 0xe3: "LGui",
+  0xe4: "RCtrl", 0xe5: "RShift", 0xe6: "RAlt", 0xe7: "RGui",
+};
+const ADVANCED = {
+  slot: null, mode: 1, target: null, pickerOpen: false, pendingMods: [],
+  uploaded: {}, busy: false,
+  // In-progress values for a binding with no action yet (e.g. adjusting the
+  // MT hold time before choosing hold/click). Kept out of the store until an
+  // action is assigned so an empty binding never reaches compile/upload.
+  draft: null,
+};
+// One key + 0-2 modifiers per action; these groups exclude the modifier
+// usages (they are the chip row) and the Fn marker.
+const ADVANCED_KEY_GROUPS = [
+  ["Letters", Array.from({ length: 26 }, (_, i) => 0x04 + i)],
+  ["Digits", Array.from({ length: 10 }, (_, i) => 0x1e + i)],
+  ["Editing", [0x28, 0x29, 0x2a, 0x2b, 0x2c, 0x2d, 0x2e, 0x2f, 0x30, 0x31, 0x33, 0x34, 0x36, 0x37, 0x38, 0x39]],
+  ["F-row", Array.from({ length: 12 }, (_, i) => 0x3a + i)],
+  ["Nav", [0x46, 0x47, 0x48, 0x49, 0x4a, 0x4b, 0x4c, 0x4d, 0x4e, 0x4f, 0x50, 0x51, 0x52, 0x65]],
+  ["Numpad", Array.from({ length: 17 }, (_, i) => 0x53 + i)],
+];
+
+function advancedActionLabel(action) {
+  if (!action) return "-";
+  const mods = [...new Set(action.mods ?? [])].sort((a, b) => a - b);
+  if (!action.key) {
+    return mods.length
+      ? `${mods.map((m) => ADVANCED_MOD_NAMES[m] ?? `0x${m.toString(16)}`).join("+")} (modifier only)`
+      : "-";
+  }
+  const keyName = REMAP_NAMES[action.key] ?? `0x${Number(action.key).toString(16).padStart(2, "0")}`;
+  const key = action.key >= 0xe0 && action.key <= 0xe7 ? `${keyName} (key)` : keyName;
+  return mods.length
+    ? `${mods.map((m) => ADVANCED_MOD_NAMES[m] ?? `0x${m.toString(16)}`).join("+")}+${key}`
+    : key;
+}
+
+function advancedDecodeAction(buf, off, warnings) {
+  const b0 = buf[off], b1 = buf[off + 1], b2 = buf[off + 2], b3 = buf[off + 3];
+  if (!b0 && !b1 && !b2 && !b3) return null;
+  if (b0 === 0) {
+    if (b2 !== 0 || b3 !== 0) {
+      warnings.push({ code: "BAD_ACTION", message: `unexpected action bytes at payload offset ${off}`, confidence: "inferred" });
+      return null;
+    }
+    return { key: b1, mods: [] };
+  }
+  if (b0 === 0x13) {
+    const isMod = (v) => v >= 0xe0 && v <= 0xe7;
+    if (!isMod(b1)) {
+      warnings.push({ code: "BAD_ACTION", message: `action at payload offset ${off} has marker 0x13 but no modifier`, confidence: "inferred" });
+      return null;
+    }
+    if (!b2 && !b3) {
+      warnings.push({ code: "MODIFIER_ONLY_ACTION", message: "modifier-only action; firmware behavior is untested", confidence: "inferred" });
+      return { key: 0, mods: [b1] };
+    }
+    if (!b3) {
+      if (isMod(b2)) {
+        warnings.push({ code: "BAD_ACTION", message: `two modifiers but no key at payload offset ${off}`, confidence: "inferred" });
+        return null;
+      }
+      return { key: b2, mods: [b1] };
+    }
+    if (!isMod(b2)) {
+      warnings.push({ code: "BAD_ACTION", message: `bad two-modifier action at payload offset ${off}`, confidence: "inferred" });
+      return null;
+    }
+    return { key: b3, mods: [b1, b2] };
+  }
+  warnings.push({ code: "BAD_ACTION", message: `unknown action marker 0x${b0.toString(16)} at payload offset ${off}`, confidence: "inferred" });
+  return null;
+}
+
+function advancedParsePayload(payload) {
+  if (!payload || payload.length !== ADVANCED_SLOT_BYTES) {
+    throw new Error(`Advanced Key payload must be ${ADVANCED_SLOT_BYTES} bytes`);
+  }
+  const mode = payload[0];
+  const warnings = [];
+  if (mode === ADVANCED_MODE.DKS) {
+    const actions = [0, 1, 2, 3].map((i) => advancedDecodeAction(payload, 5 + i * 8, warnings));
+    const routing = [0, 1, 2, 3].map((i) => [...payload.subarray(9 + i * 8, 13 + i * 8)]);
+    return { mode, strokes: [...payload.subarray(1, 5)], actions, routing, warnings };
+  }
+  if (mode === ADVANCED_MODE.MT) {
+    const hold = advancedDecodeAction(payload, 1, warnings);
+    const click = advancedDecodeAction(payload, 5, warnings);
+    const valueTimeByte = payload[9];
+    return { mode, hold, click, valueTimeByte, valueTimeMs: valueTimeByte * 10, warnings };
+  }
+  if (mode === ADVANCED_MODE.TGL) {
+    return { mode, action: advancedDecodeAction(payload, 1, warnings), warnings };
+  }
+  return {
+    mode,
+    unsupported: true,
+    warnings: [{ code: "MODE_UNSUPPORTED", message: `Advanced Key mode ${mode} is not decoded`, confidence: "inferred" }],
+  };
+}
+
+function advancedEncodeAction(action) {
+  const out = new Uint8Array(4);
+  if (!action) return out;
+  const mods = [...new Set(action.mods ?? [])].sort((a, b) => a - b);
+  if (mods.length > 2) throw new Error("at most two modifiers per action");
+  if (!mods.length) out[1] = action.key;
+  else if (mods.length === 1) { out[0] = 0x13; out[1] = mods[0]; out[2] = action.key; }
+  else { out[0] = 0x13; out[1] = mods[0]; out[2] = mods[1]; out[3] = action.key; }
+  return out;
+}
+
+function advancedNormalizeIntent(actions, repeat) {
+  const a = [0, 1, 2, 3].map((i) => actions?.[i] ?? null);
+  const r = [0, 1, 2, 3].map((i) => !!repeat?.[i]);
+  const warnings = [];
+  const warn = (code, stage, message, fix) => warnings.push({
+    code, pole: stage + 1, slots: [ADVANCED_SLOT_NAMES[stage]], message, fix, confidence: "verified",
+  });
+  for (let i = 0; i < 4; i++) {
+    if (r[i] && !a[i]) { r[i] = false; warn("HOLD_NO_ACTION", i, `Stage ${i + 1} has no action to hold`, "Bind an action first"); }
+  }
+  if (r[3]) { r[3] = false; warn("HOLD_FINAL_STAGE", 3, "Full release is the final event; a hold has no next event", "Use a tap"); }
+  for (let i = 0; i < 3; i++) {
+    if (!r[i] || !a[i]) continue;
+    for (let j = i + 1; j < 4; j++) {
+      if (a[j] && a[j].key === a[i].key) {
+        r[i] = false;
+        warn("SAME_KEY_REUSED", i, `${advancedActionLabel(a[i])} is reused at stage ${j + 1}; this hold becomes a tap`, "Use a different key or keep this stage as a tap");
+        break;
+      }
+    }
+  }
+  for (let i = 0; i < 3; i++) {
+    if (!r[i]) continue;
+    let next = -1;
+    for (let j = i + 1; j < 4; j++) if (a[j]) { next = j; break; }
+    // A stage-3 hold can release at the final event's 1 cell even when the
+    // stage-4 action is adjacent; at stages 1-2 that 1 is non-final and taps.
+    if (next === i + 1 && i < 2) {
+      r[i] = false;
+      warn("NO_HOLD_INTERVAL", i, "The next stage's action is adjacent; there is no event interval to hold", "Leave a stage free between the hold and the next action, or use a tap");
+    }
+  }
+  return { actions: a, repeat: r, warnings };
+}
+
+function advancedCompileRouting(actions, repeat) {
+  const n = advancedNormalizeIntent(actions, repeat);
+  const routing = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]];
+  const warnings = [...n.warnings];
+  for (let i = 0; i < 4; i++) {
+    if (!n.repeat[i] || !n.actions[i]) continue;
+    let next = -1;
+    for (let j = i + 1; j < 4; j++) if (n.actions[j]) { next = j; break; }
+    // A stage-3 hold with an action at stage 4 releases at the final
+    // event's 1 cell; the adjacent action still taps.
+    if (i === 2 && next === 3) {
+      routing[i] = [0, 0, 2, 1];
+      continue;
+    }
+    const end = next === -1 ? 3 : next - 1;
+    if (end <= i) continue;
+    routing[i] = [0, 0, 0, 0];
+    for (let k = i; k < end; k++) routing[i][k] = 2;
+    routing[i][end] = 3;
+    if (end === 3) {
+      warnings.push({
+        code: "INFERRED_EVENT4_END", pole: 4, slots: [ADVANCED_SLOT_NAMES[i]],
+        message: `${advancedActionLabel(n.actions[i])} holds through full release; the bar end at event 4 is inferred`,
+        fix: null, confidence: "inferred",
+      });
+    }
+  }
+  return { routing, actions: n.actions, repeat: n.repeat, warnings };
+}
+
+function advancedExplainDks({ actions, routing, strokes = ADVANCED_DEFAULT_STROKES, warnings: inputWarnings = [] }) {
+  const warnings = [...inputWarnings];
+  const addWarn = (w) => {
+    const key = `${w.code}|${w.pole ?? ""}|${(w.slots ?? []).join(",")}`;
+    if (!warnings.some((x) => `${x.code}|${x.pole ?? ""}|${(x.slots ?? []).join(",")}` === key)) warnings.push(w);
+  };
+  const events = [[], [], [], []];
+  const holds = [];
+  let active = null;
+  const modsOf = (a) => [...new Set(a?.mods ?? [])].sort((x, y) => x - y);
+
+  const starts = new Map();
+  const tapNext = new Map();
+  for (let i = 0; i < 4; i++) {
+    for (let p = 0; p < 4; p++) {
+      if (routing[i][p] !== 2) continue;
+      if (p > 0 && routing[i][p - 1] === 2) continue;
+      if (!actions[i]) continue;
+      starts.set(`${i}:${p}`, { row: i, pole: p, action: actions[i] });
+      if (p + 1 < 3 && routing[i][p + 1] === 1) tapNext.set(`${i}:${p}`, { pole: p + 1 });
+    }
+  }
+  const hasLaterEnd = (row, p) => {
+    for (let q = p + 1; q < 4; q++) if (routing[row][q] === 3) return q;
+    return -1;
+  };
+  const downgraded = new Map();
+  const suppressed = new Set();
+  for (const [key, start] of starts) {
+    const { row, pole, action } = start;
+    let conflict = null;
+    const barEnd = hasLaterEnd(row, pole);
+    // Same-key downgrade only for a bar with an explicit 3 end; a bare
+    // 2-run bar survives a later same-key action (vendor capture:
+    // LShift+X | LShift+X | x | a). While a bar is active, same-key
+    // actions are shifted by its modifier.
+    let lastBarPole;
+    if (barEnd !== -1) lastBarPole = barEnd;
+    else {
+      lastBarPole = pole;
+      while (lastBarPole + 1 < 4 && routing[row][lastBarPole + 1] === 2) lastBarPole++;
+    }
+    if (barEnd !== -1) {
+      for (let q = barEnd + 1; q < 4 && !conflict; q++) {
+        for (let j = 0; j < 4 && !conflict; j++) {
+          const v = routing[j][q];
+          if (v !== 1 && v !== 2) continue;
+          if (!actions[j] || actions[j].key !== action.key) continue;
+          conflict = { pole: q, row: j };
+        }
+      }
+    }
+    if (conflict) {
+      downgraded.set(key, conflict);
+      for (let q = pole + 1; q <= lastBarPole; q++) suppressed.add(`${row}:${q}`);
+    }
+  }
+
+  const finishHold = (record, endPole, autorepeat, reason) => {
+    if (!record || record.toPole != null) return;
+    record.toPole = endPole + 1;
+    record.autorepeat = autorepeat;
+    if (reason) record.reason = reason;
+  };
+
+  for (let p = 0; p < 4; p++) {
+    let eventHadAction = false;
+    // A 3 marks the bar end, but the firmware keeps the hold down through
+    // that event and releases it at the NEXT event.
+    if (active && active.releaseAtPole === p) {
+      finishHold(active.record, p, "possible", "released at the next event after the 3 bar end");
+      events[p].push({
+        slot: ADVANCED_SLOT_NAMES[active.row], label: active.label, kind: "release",
+        key: active.key, mods: active.mods,
+        reason: "3 bar end released at the next event", confidence: "verified",
+      });
+      active = null;
+    }
+    for (let i = 0; i < 4; i++) {
+      const v = routing[i][p];
+      if (v === 0) continue;
+      const action = actions[i] ?? null;
+      if (!action) continue;
+      const info = { key: action.key, mods: modsOf(action), label: advancedActionLabel(action) };
+
+      if (v === 1) {
+        if (active && active.row === i && p === 3) {
+          finishHold(active.record, p, "possible", "released at the final event's 1 cell");
+          events[p].push({
+            slot: ADVANCED_SLOT_NAMES[i], label: info.label, kind: "release", key: info.key, mods: info.mods,
+            reason: "final 1 cell releases the hold", confidence: "verified",
+          });
+          active = null;
+          continue;
+        }
+        if (active && active.key === action.key && active.hasEnd && p > active.lastBarPole) {
+          finishHold(active.record, p, "no", "same key used by a later action — the hold becomes a tap");
+          addWarn({
+            code: "SAME_KEY_REUSED", pole: p + 1, slots: [ADVANCED_SLOT_NAMES[i]],
+            message: `${info.label} is reused at event ${p + 1}; the earlier hold becomes a tap`,
+            fix: "Use a different key or accept the tap",
+            confidence: p === active.startPole ? "inferred" : "verified",
+          });
+          active = null;
+        }
+        const heldMods = active ? [...active.mods] : [];
+        const heldLabel = active ? active.label : undefined;
+        events[p].push({
+          slot: ADVANCED_SLOT_NAMES[i], label: info.label, kind: "tap", key: info.key, mods: info.mods,
+          heldMods: heldMods.length ? heldMods : undefined,
+          heldLabel,
+          shifted: heldMods.length > 0,
+          confidence: "verified",
+        });
+        eventHadAction = true;
+        continue;
+      }
+
+      if (v === 2) {
+        const startKey = `${i}:${p}`;
+        if (suppressed.has(startKey)) continue;
+        if (active && active.row === i) continue; // body of the running hold
+        if (p === 3) {
+          addWarn({ code: "HOLD_FINAL_EVENT", pole: 4, slots: [ADVANCED_SLOT_NAMES[i]], message: `${info.label} starts a hold on full release; it produces nothing`, fix: "Use a tap at full release", confidence: "verified" });
+          events[p].push({ slot: ADVANCED_SLOT_NAMES[i], label: info.label, kind: "no-output", key: info.key, mods: info.mods, reason: "hold at the final event", confidence: "verified" });
+          continue;
+        }
+        const nextTap = tapNext.get(startKey);
+        if (nextTap) {
+          const heldMods = active ? [...active.mods] : [];
+          events[p].push({
+            slot: ADVANCED_SLOT_NAMES[i], label: info.label, kind: "tap", key: info.key, mods: info.mods,
+            heldMods: heldMods.length ? heldMods : undefined,
+            heldLabel: active?.label,
+            shifted: heldMods.length > 0,
+            reason: "a 1 at the next event — tap, not a hold",
+            confidence: nextTap.pole === 1 ? "verified" : "inferred",
+          });
+          holds.push({
+            slot: ADVANCED_SLOT_NAMES[i], label: info.label, key: info.key, mods: info.mods,
+            fromPole: p + 1, toPole: p + 1, autorepeat: "no",
+            reason: "a 1 at the next event turns this 2 into a tap",
+            confidence: nextTap.pole === 1 ? "verified" : "inferred",
+          });
+          addWarn({
+            code: "NEXT_EVENT_TAP", pole: p + 1, slots: [ADVANCED_SLOT_NAMES[i]],
+            message: `${info.label}'s 2 at event ${p + 1} is followed by a 1 at event ${nextTap.pole + 1}; the firmware taps it instead of holding`,
+            fix: "Use a 3 end for a hold",
+            confidence: nextTap.pole === 1 ? "verified" : "inferred",
+          });
+          eventHadAction = true;
+          continue;
+        }
+
+        const conflict = downgraded.get(startKey);
+        if (conflict) {
+          events[p].push({ slot: ADVANCED_SLOT_NAMES[i], label: info.label, kind: "tap", key: info.key, mods: info.mods, reason: "hold downgraded: same key reused later", confidence: conflict.pole === p ? "inferred" : "verified" });
+          holds.push({
+            slot: ADVANCED_SLOT_NAMES[i], label: info.label, key: info.key, mods: info.mods,
+            fromPole: p + 1, toPole: p + 1, autorepeat: "no",
+            reason: `same key reused at event ${conflict.pole + 1} — this hold compiles to a tap`,
+            confidence: conflict.pole === p ? "inferred" : "verified",
+          });
+          addWarn({
+            code: "SAME_KEY_REUSED", pole: conflict.pole + 1, slots: [ADVANCED_SLOT_NAMES[i], ADVANCED_SLOT_NAMES[conflict.row]],
+            message: `${info.label} is reused at event ${conflict.pole + 1}; the event-${p + 1} hold becomes a tap`,
+            fix: "Use a different key or keep it as a tap",
+            confidence: conflict.pole === p ? "inferred" : "verified",
+          });
+          eventHadAction = true;
+          continue;
+        }
+        if (p > 0 && info.mods.length && hasLaterEnd(i, p) === -1) {
+          // A combo hold starting at event 2+ with no bar end is dead;
+          // suppress its continuation cells so the warning appears once.
+          for (let q = p + 1; q < 4 && routing[i][q] === 2; q++) suppressed.add(`${i}:${q}`);
+          addWarn({ code: "BARE_COMBO_HOLD", pole: p + 1, slots: [ADVANCED_SLOT_NAMES[i]], message: `${info.label} is a combo hold with no bar end; it produces nothing`, fix: "Add a bar end or use a tap", confidence: "verified" });
+          events[p].push({ slot: ADVANCED_SLOT_NAMES[i], label: info.label, kind: "no-output", key: info.key, mods: info.mods, reason: "combo hold without a bar end", confidence: "verified" });
+          continue;
+        }
+        if (active) {
+          const samePole = active.startPole === p;
+          finishHold(active.record, p, samePole ? "no" : "possible", samePole ? "superseded by a later hold on the same event" : "released when a new hold starts");
+          if (samePole) {
+            const ev = events[p].find((e) => e.slot === active.record.slot && e.kind === "hold");
+            if (ev) { ev.kind = "no-output"; ev.reason = "superseded by a later hold on the same event"; }
+            addWarn({ code: "HOLD_SUPERSEDED", pole: p + 1, slots: [ADVANCED_SLOT_NAMES[active.row], ADVANCED_SLOT_NAMES[i]], message: `two holds start at event ${p + 1}; only the last action slot (${ADVANCED_SLOT_NAMES[i]}) holds`, fix: "Move one hold to another event or remove it", confidence: "verified" });
+          }
+          active = null;
+        }
+        const record = {
+          slot: ADVANCED_SLOT_NAMES[i], label: info.label, key: info.key, mods: info.mods,
+          fromPole: p + 1, toPole: null, autorepeat: "possible",
+          reason: "held until the next event or full release", confidence: "verified",
+        };
+        holds.push(record);
+        const holdBarEnd = hasLaterEnd(i, p);
+        let holdLastPole;
+        if (holdBarEnd !== -1) holdLastPole = holdBarEnd;
+        else {
+          holdLastPole = p;
+          while (holdLastPole + 1 < 4 && routing[i][holdLastPole + 1] === 2) holdLastPole++;
+        }
+        active = {
+          row: i, key: info.key, mods: info.mods, label: info.label,
+          startPole: p, hasEnd: holdBarEnd !== -1, lastBarPole: holdLastPole,
+          bareEndPole: holdBarEnd === -1 && holdLastPole > p ? holdLastPole : null,
+          releaseAtPole: null,
+          record,
+        };
+        eventHadAction = true;
+        events[p].push({ slot: ADVANCED_SLOT_NAMES[i], label: info.label, kind: "hold", key: info.key, mods: info.mods, confidence: "verified" });
+        continue;
+      }
+
+      if (suppressed.has(`${i}:${p}`)) continue;
+      if (active && active.row === i) {
+        // The 3 marks the bar end but does not release it here: the hold
+        // stays down through this event and releases when the next begins.
+        if (p + 1 < 4) active.releaseAtPole = p + 1;
+      } else {
+        addWarn({ code: "HOLD_END_WITHOUT_START", pole: p + 1, slots: [ADVANCED_SLOT_NAMES[i]], message: `a bar end at event ${p + 1} has no active hold`, fix: null, confidence: "inferred" });
+      }
+    }
+    if (active && active.startPole < p && active.releaseAtPole == null &&
+        (eventHadAction || (active.bareEndPole != null && p === active.bareEndPole))) {
+      const bareEnd = !eventHadAction && active.bareEndPole === p;
+      finishHold(
+        active.record, p, "possible",
+        bareEnd ? "released at the end of the bare 2-run" : "released after the event's actions"
+      );
+      if (eventHadAction && active.mods.length) {
+        addWarn({
+          code: "HELD_MODIFIER_RELEASE", pole: p + 1, slots: [ADVANCED_SLOT_NAMES[active.row]],
+          message: `${active.label} is still held during event ${p + 1}; its modifier applies to that event's action(s), then it releases`,
+          fix: null, confidence: "verified",
+        });
+      }
+      if (bareEnd) {
+        events[p].push({
+          slot: ADVANCED_SLOT_NAMES[active.row], label: active.label, kind: "release",
+          key: active.key, mods: active.mods,
+          reason: "bare 2-run ended; the repeat stops", confidence: "verified",
+        });
+      }
+      active = null;
+    }
+    if (active && active.startPole < p) {
+      events[p].push({ slot: ADVANCED_SLOT_NAMES[active.row], label: active.label, kind: "held", key: active.key, mods: active.mods, confidence: "verified" });
+    }
+    if (p === 3 && active) {
+      finishHold(active.record, 3, "possible", "released at full release");
+      addWarn({ code: "INFERRED_EVENT4_END", pole: 4, slots: [ADVANCED_SLOT_NAMES[active.row]], message: `${active.label} is held through full release; the release edge at event 4 is inferred`, fix: null, confidence: "inferred" });
+      active = null;
+    }
+  }
+  for (const record of holds) {
+    if (record.toPole == null) { record.toPole = 4; record.autorepeat = "possible"; record.reason = "held through full release"; }
+  }
+  const osSequence = [0, 1, 2, 3].map((p) => {
+    const labels = events[p]
+      .filter((e) => e.kind === "tap" || e.kind === "hold" || e.kind === "held")
+      .map((e) => (e.kind === "tap" ? e.label : `${e.label}↻`));
+    return labels.length ? labels.join(" ") : "—";
+  });
+  const typedSequence = [0, 1, 2, 3].map((p) => {
+    const parts = events[p]
+      .filter((e) => e.kind === "tap" || e.kind === "hold" || e.kind === "held")
+      .map((e) => {
+        const shift = (e.mods ?? []).some((m) => m === 0xe1 || m === 0xe5);
+        if (e.kind === "tap") {
+          if (e.shifted) return e.label;
+          return /^[A-Z]$/.test(e.label) ? e.label.toLowerCase() : e.label;
+        }
+        if (/^[A-Z]$/.test(e.label) && !shift) return `${e.label.toLowerCase()}↻`;
+        return `${e.label}↻`;
+      });
+    return parts.length ? parts.join(" ") : "—";
+  });
+  const inferred = warnings.filter((w) => w.confidence === "inferred" || w.code === "INFERRED_EVENT4_END");
+  const summaryParts = [];
+  for (let p = 0; p < 4; p++) {
+    const acts = events[p].filter((e) => e.kind !== "held");
+    const held = events[p].filter((e) => e.kind === "held");
+    const bits = [];
+    for (const e of acts) {
+      if (e.kind === "tap") {
+        if (e.shifted) bits.push(`${e.label} tap (${e.heldLabel} still held — shifted/uppercase)`);
+        else bits.push(`${e.label} tap${e.reason ? ` (${e.reason})` : " — no repeat"}`);
+      } else if (e.kind === "hold") {
+        const rec = holds.find((h) => h.slot === e.slot && h.fromPole === p + 1);
+        if (rec && rec.autorepeat === "no") bits.push(`${e.label} no repeat (${rec.reason})`);
+        else bits.push(`${e.label} held — repeat possible${rec && rec.toPole ? ` until event ${rec.toPole}` : ""}`);
+      } else if (e.kind === "no-output") bits.push(`${e.label} no output${e.reason ? ` (${e.reason})` : ""}`);
+      else if (e.kind === "release") bits.push(`${e.label} release (${e.reason})`);
+    }
+    for (const e of held) bits.push(`${e.label} still held — repeat possible`);
+    summaryParts.push(`event ${p + 1} (${ADVANCED_POLE_NAMES[p]}): ${bits.length ? bits.join(", ") : "nothing"}`);
+  }
+  return {
+    mode: 1, strokes, events, holds, warnings,
+    summary: summaryParts.join("; ") + ".",
+    osSequence,
+    typedSequence,
+    caveats: ["OS autorepeat starts after the host's typematic delay; a brief physical hold may not reach it."],
+    confidence: inferred.length ? "mixed" : "verified",
+  };
+}
+
+function advancedExplainMt({ hold, click, valueTimeMs = 150, valueTimeByte, warnings: inputWarnings = [] }) {
+  const warnings = [...inputWarnings];
+  const byte = valueTimeByte ?? Math.floor(valueTimeMs / 10);
+  const ms = valueTimeMs ?? byte * 10;
+  if (!hold) warnings.push({ code: "MT_HOLD_EMPTY", message: "the hold action is empty; a long press produces nothing", fix: "Bind a hold action", confidence: "verified" });
+  if (!click) warnings.push({ code: "MT_CLICK_EMPTY", message: "the click action is empty; a short press produces nothing", fix: "Bind a click action", confidence: "verified" });
+  if (!Number.isInteger(ms) || ms < 0 || ms > 2550) warnings.push({ code: "MT_TIME_RANGE", message: `hold time ${ms} ms is outside 0..2550 ms`, fix: "Use 0..2550 ms", confidence: "verified" });
+  warnings.push({ code: "INFERRED_THRESHOLD", message: `the short/long boundary is the stored ${ms} ms value; the exact >= vs > comparison is inferred`, fix: null, confidence: "inferred" });
+  const branches = [
+    { when: `press >= ${ms} ms`, kind: hold ? "hold" : "no-output", action: advancedActionLabel(hold), autorepeat: hold ? "possible" : "none", reason: hold ? "hold action stays down until release; OS repeat can engage" : "hold action is empty", confidence: "verified" },
+    { when: `press < ${ms} ms`, kind: click ? "tap" : "no-output", action: advancedActionLabel(click), autorepeat: click ? "no" : "none", reason: click ? "click action taps" : "click action is empty", confidence: "verified" },
+  ];
+  return {
+    mode: 2, actions: { hold, click }, timing: { valueTimeMs: ms, valueTimeByte: byte }, branches, warnings,
+    summary: `short press (< ${ms} ms): ${click ? `${advancedActionLabel(click)} tap — no repeat` : "nothing"}; long press (>= ${ms} ms): ${hold ? `${advancedActionLabel(hold)} held — repeat possible` : "nothing"}.`,
+    caveats: ["The firmware decides tap vs hold from how long the key stays pressed; the engine cannot predict your timing."],
+    confidence: "mixed",
+  };
+}
+
+function advancedExplainTgl({ action, warnings: inputWarnings = [] }) {
+  const warnings = [...inputWarnings];
+  if (!action) warnings.push({ code: "TGL_ACTION_EMPTY", message: "the toggle action is empty; taps produce nothing", fix: "Bind an action", confidence: "verified" });
+  warnings.push({ code: "STATUS_NOT_WIRE", message: "the SDK record's status field is not copied into the 0x22 payload; the observed status=1 behavior is a toggle", fix: null, confidence: "inferred" });
+  const label = advancedActionLabel(action);
+  const branches = [
+    { when: "tap (toggle on)", kind: action ? "hold" : "no-output", action: label, autorepeat: action ? "possible" : "none", reason: action ? "action stays down until toggled off" : "action is empty", confidence: "verified" },
+    { when: "tap (toggle off)", kind: action ? "release" : "no-output", action: label, autorepeat: "no", reason: action ? "action releases" : "action is empty", confidence: "verified" },
+  ];
+  return {
+    mode: 3, action, toggle: true, branches, warnings,
+    summary: action ? `each tap toggles ${label}: on → held (repeat possible), off → released.` : "the toggle action is empty; taps produce nothing.",
+    caveats: ["Toggle state persists until the next tap; OS repeat timing is host-configured."],
+    confidence: "mixed",
+  };
+}
+
+function advancedBuildSlot(binding = {}) {
+  const mode = binding.mode ?? ADVANCED_MODE.DKS;
+  const payload = new Uint8Array(ADVANCED_SLOT_BYTES);
+  if (mode === ADVANCED_MODE.DKS) {
+    const actions = binding.actions ?? [];
+    const strokes = binding.strokes ?? ADVANCED_DEFAULT_STROKES;
+    const routing = binding.routing ?? advancedCompileRouting(actions, binding.repeat).routing;
+    payload[0] = ADVANCED_MODE.DKS;
+    for (let i = 0; i < 4; i++) {
+      payload[1 + i] = strokes[i] ?? ADVANCED_DEFAULT_STROKES[i];
+      payload.set(advancedEncodeAction(actions[i] ?? null), 5 + i * 8);
+      for (let j = 0; j < 4; j++) payload[9 + i * 8 + j] = routing[i][j];
+    }
+    return payload;
+  }
+  if (mode === ADVANCED_MODE.MT) {
+    payload[0] = ADVANCED_MODE.MT;
+    payload.set(advancedEncodeAction(binding.hold ?? null), 1);
+    payload.set(advancedEncodeAction(binding.click ?? null), 5);
+    const ms = binding.valueTimeMs ?? 150;
+    if (!Number.isInteger(ms) || ms < 0 || ms > 2550) throw new Error("MT hold time must be 0..2550 ms");
+    payload[9] = Math.floor(ms / 10);
+    return payload;
+  }
+  if (mode === ADVANCED_MODE.TGL) {
+    payload[0] = ADVANCED_MODE.TGL;
+    payload.set(advancedEncodeAction(binding.action ?? null), 1);
+    return payload;
+  }
+  throw new Error(`unsupported Advanced Key mode ${mode}`);
+}
+
+function advancedExplain(binding = {}) {
+  const mode = binding.mode ?? ADVANCED_MODE.DKS;
+  if (mode === ADVANCED_MODE.DKS) {
+    const compiled = advancedCompileRouting(binding.actions, binding.repeat);
+    const report = advancedExplainDks({
+      actions: compiled.actions,
+      routing: compiled.routing,
+      strokes: binding.strokes ?? ADVANCED_DEFAULT_STROKES,
+      warnings: compiled.warnings,
+    });
+    return { ...report, payload: advancedBuildSlot(binding), routing: compiled.routing, repeat: compiled.repeat, requested: binding };
+  }
+  if (mode === ADVANCED_MODE.MT) {
+    return { ...advancedExplainMt(binding), payload: advancedBuildSlot(binding), requested: binding };
+  }
+  if (mode === ADVANCED_MODE.TGL) {
+    return { ...advancedExplainTgl(binding), payload: advancedBuildSlot(binding), requested: binding };
+  }
+  return {
+    mode,
+    warnings: [{ code: "MODE_UNSUPPORTED", message: `Advanced Key mode ${mode} is not simulated`, confidence: "inferred" }],
+    summary: `mode ${mode} is not simulated`,
+    confidence: "inferred",
+  };
+}
+
+function advancedSerializeBinding(binding) {
+  const mode = binding?.mode ?? 1;
+  if (mode === 1) {
+    return JSON.stringify({
+      mode: 1,
+      actions: [0, 1, 2, 3].map((i) => {
+        const a = binding.actions?.[i];
+        return a ? { key: a.key, mods: [...new Set(a.mods ?? [])].sort((x, y) => x - y) } : null;
+      }),
+      strokes: [0, 1, 2, 3].map((i) => binding.strokes?.[i] ?? ADVANCED_DEFAULT_STROKES[i]),
+      repeat: [0, 1, 2, 3].map((i) => !!binding.repeat?.[i]),
+    });
+  }
+  if (mode === 2) {
+    return JSON.stringify({ mode: 2, hold: binding.hold ?? null, click: binding.click ?? null, valueTimeMs: binding.valueTimeMs ?? 150 });
+  }
+  return JSON.stringify({ mode: 3, action: binding.action ?? null });
+}
+
+function advancedIsEmpty(binding) {
+  if (!binding) return true;
+  const mode = binding.mode ?? 1;
+  if (mode === 1) return !(binding.actions ?? []).some((a) => a != null);
+  if (mode === 2) return binding.hold == null && binding.click == null;
+  return binding.action == null;
+}
+
+function advancedCompileProfile(profile = {}) {
+  const remaps = profile.keymap ?? {};
+  const bindings = profile.dks ?? {};
+  for (const slot of Object.keys(bindings)) {
+    if (Object.prototype.hasOwnProperty.call(remaps, slot)) {
+      throw new Error(`slot ${slot} has both a remap and a Advanced binding — clear one first`);
+    }
+  }
+  const slots = Object.keys(bindings).map(Number).sort((a, b) => a - b);
+  const entries = {};
+  const out = Array.from({ length: 40 }, () => new Uint8Array(ADVANCED_SLOT_BYTES));
+  let idx = 0;
+  for (const slot of slots) {
+    const binding = bindings[slot];
+    if (!binding || typeof binding !== "object") throw new Error(`Advanced slot ${slot}: binding must be an object`);
+    const physical = KBD.keys.find((k) => k.slot === slot);
+    if (!physical) throw new Error(`slot ${slot} is not a physical key`);
+    if (slot === FN_SLOT) throw new Error("the Fn key is not a Advanced key trigger");
+    const mode = binding.mode ?? 1;
+    if (![1, 2, 3].includes(mode)) throw new Error(`Advanced slot ${slot}: unsupported mode ${mode}`);
+    if (typeof binding.raw === "string") {
+      const raw = binding.raw.match(/^[0-9a-f]+$/i) && binding.raw.length === 100
+        ? Uint8Array.from(binding.raw.match(/../g).map((b) => parseInt(b, 16)))
+        : null;
+      if (!raw) throw new Error(`Advanced slot ${slot}: raw payload must be 50 bytes (100 hex chars)`);
+      entries[slot] = idx;
+      out[idx++] = raw;
+      continue;
+    }
+    if (advancedIsEmpty(binding)) continue;
+    if (idx >= 40) throw new Error("too many Advanced Key bindings (max 40)");
+    entries[slot] = idx;
+    out[idx++] = advancedBuildSlot(binding);
+  }
+  const map = applyRemaps(stockMap(), remaps);
+  for (const [slotStr, i] of Object.entries(entries)) {
+    const slot = Number(slotStr);
+    map[slot * 4] = 0x17;
+    map[slot * 4 + 1] = i;
+    map[slot * 4 + 2] = 0;
+    map[slot * 4 + 3] = 0;
+  }
+  return { map, entries, slots: out, bindings };
+}
+
+function advancedOneLine(binding) {
+  if (advancedIsEmpty(binding)) return "(empty)";
+  const mode = binding.mode ?? 1;
+  if (mode === 2) return `MT hold=${advancedActionLabel(binding.hold)} click=${advancedActionLabel(binding.click)} ${binding.valueTimeMs ?? 150}ms`;
+  if (mode === 3) return `TGL ${advancedActionLabel(binding.action)}`;
+  const a = [0, 1, 2, 3].map((i) => advancedActionLabel(binding.actions?.[i] ?? null));
+  const holds = (binding.repeat ?? []).map((v, i) => v ? "ABCD"[i] : null).filter(Boolean);
+  return `DKS A=${a[0]} B=${a[1]} C=${a[2]} D=${a[3]}${holds.length ? ` holds=${holds.join(",")}` : ""}`;
+}
+
 // ---- key sets from the app's profile XML (Profile2) ----
 const ALPHABET = [[2,1],[2,2],[2,3],[2,4],[2,5],[2,6],[2,7],[2,8],[2,9],[2,10],[2,11],[2,12],[2,14],[3,2],[3,3],[3,4],[3,5],[3,6],[3,7],[3,8],[3,9],[3,10],[3,11],[3,12],[4,2],[4,3],[4,4],[4,5],[4,6],[4,7],[4,8],[4,9],[4,10],[4,11]];
 const WASD = [[2,2],[3,2],[3,3],[3,4],[4,15],[5,14],[5,15],[5,16]];
@@ -900,7 +1634,7 @@ async function setDebounce(code) {
 }
 
 // ---- per-key sensitivity (0x21 sub 5 read, 1 apply, 0 reset key, 6 reset all) ----
-let keyMode = "remap"; // "remap" | "tune"
+let keyMode = "remap"; // "remap" | "tune" | "advanced"
 let tuneDefault = 20; // default press/release (0.1 mm → 2.0 mm); refined by sub 4
 const TUNE = {
   slot: null, label: null, row: null, col: null,
@@ -941,9 +1675,11 @@ function setKeyMode(mode) {
   for (const b of document.querySelectorAll("#key-tabs .dir")) b.classList.toggle("sel", b.dataset.mode === mode);
   $("remap-tab").hidden = mode !== "remap";
   $("tune-tab").hidden = mode !== "tune";
-  for (const el of keyEl.values()) el.classList.remove("sel-source", "tune-sel");
+  $("advanced-tab").hidden = mode !== "advanced";
+  for (const el of keyEl.values()) el.classList.remove("sel-source", "tune-sel", "advanced-sel");
   if (mode === "remap") remapRefresh();
-  else if (TUNE.slot != null) keyEl.get(TUNE.slot)?.classList.add("tune-sel");
+  else if (mode === "tune" && TUNE.slot != null) keyEl.get(TUNE.slot)?.classList.add("tune-sel");
+  else if (mode === "advanced") { ADVANCED.target = null; ADVANCED.pickerOpen = false; advancedRefresh(); }
   tuneUpdateUI();
 }
 function tuneCapClick(slot) {
@@ -1082,6 +1818,7 @@ async function tuneApplyAll() {
 }
 function boardCapClick(slot) {
   if (keyMode === "tune") tuneCapClick(slot);
+  else if (keyMode === "advanced") advancedCapClick(slot);
   else remapCapClick(slot);
 }
 function resetTune() {
@@ -1556,9 +2293,50 @@ function sync() {
 buildKeys();
 buildModes();
 let dev = null, outReport = null, connected = false; // before boot: the hint + profile gate read them
+let deviceHydrated = false; // one register-dump hydration per connection
+function profileNote(msg, kind) {
+  const n = $("prof-note");
+  n.textContent = msg || "";
+  n.className = "note" + (kind ? " " + kind : "");
+}
+function profileLightMatches(a, b) {
+  return !!a && !!b &&
+    a.mode === b.mode && a.b === b.b && a.s === b.s &&
+    a.fg === b.fg && a.bg === b.bg && a.dir === b.dir && !!a.fc === !!b.fc;
+}
+/** On the first register readback of a connection, select the stored
+ *  profile whose light matches the keyboard; if none matches, fall back
+ *  to Profile 1 (the user's choice) and say that it was overwritten.
+ *  This stops the next light edit from writing the device dump into
+ *  whichever profile happened to be selected last. */
+function hydrateProfilesFromDevice() {
+  if (simulated) return;
+  const store = rmLoad();
+  const dump = { mode: S.mode, b: S.b, s: S.s, fg: S.fg, bg: S.bg, dir: S.dir, fc: S.fc };
+  const idx = store.profiles.findIndex((p) => profileLightMatches(p.light, dump));
+  ADVANCED.slot = null;
+  ADVANCED.draft = null;
+  ADVANCED.target = null;
+  ADVANCED.pickerOpen = false;
+  ADVANCED.uploaded = {};
+  if (idx !== -1) {
+    store.current = idx;
+    rmSave(store);
+    refreshProfiles();
+    refreshKeysUI();
+    profileNote(`Profile ${idx + 1} matches the keyboard’s current lighting.`, "");
+    return;
+  }
+  store.current = 0;
+  store.profiles[0].light = { ...dump };
+  rmSave(store);
+  refreshProfiles();
+  refreshKeysUI();
+  profileNote("Keyboard state didn’t match a stored profile — Profile 1 was set to the keyboard state.", "warn");
+}
 $("board").classList.add("remap"); // remap is always on; the rail lock gates it
 refreshProfiles();
-remapRefresh();
+refreshKeysUI();
 sync();
 drawRate();
 drawDebounce();
@@ -1585,32 +2363,55 @@ function remapCapClick(slot) {
   if (RM.busy || !connected) return;
   if (slot === FN_SLOT) { remapNote("Fn is a firmware marker — not remappable", "warn"); return; }
   const store = rmLoad();
-  const over = store.profiles[store.current].keymap;
+  const p = store.profiles[store.current];
+  const over = p.keymap;
   if (RM.source === null) { RM.source = slot; remapRefresh(); return; }
   if (RM.source === slot) { RM.source = null; remapRefresh(); return; }
   // swap: each side takes the other's effective action (read both
-  // first — writing one before reading the other corrupts the swap)
+  // first — writing one before reading the other corrupts the swap).
+  // A Advanced Key binding cannot be swapped; dropping it is a data
+  // loss, so confirm first.
   const a = RM.source, b = slot;
+  const hadAdvanced = p.dks[a] != null || p.dks[b] != null;
+  if (hadAdvanced) {
+    const which = [p.dks[a] != null ? KBD.keys.find((k) => k.slot === a)?.label ?? a : null,
+                   p.dks[b] != null ? KBD.keys.find((k) => k.slot === b)?.label ?? b : null]
+      .filter(Boolean).join(" and ");
+    if (!window.confirm(`Swapping will remove the Advanced Key binding on ${which}. Continue?`)) return;
+    delete p.dks[a];
+    delete p.dks[b];
+  }
   const ea = effAction(store, a), eb = effAction(store, b);
   over[a] = eb;
   over[b] = ea;
   rmSave(store);
   RM.source = null;
-  remapRefresh();
+  refreshKeysUI();
+  if (hadAdvanced) remapNote("swap applied; the Advanced Key binding on the swapped key(s) was removed", "warn");
 }
 function assignRemap(slot, kc) {
   const store = rmLoad();
-  store.profiles[store.current].keymap[slot] = kc;
+  const p = store.profiles[store.current];
+  const hadAdvanced = p.dks[slot] != null;
+  delete p.dks[slot];
+  p.keymap[slot] = kc;
   rmSave(store);
   RM.source = null;
-  remapRefresh();
+  refreshKeysUI();
+  if (hadAdvanced) remapNote(`${KBD.keys.find((k) => k.slot === slot)?.label ?? slot} had a Advanced Key binding — it was removed`, "warn");
 }
 function clearRemap(slot) {
   const store = rmLoad();
-  delete store.profiles[store.current].keymap[slot];
+  const p = store.profiles[store.current];
+  const hadRemap = p.keymap[slot] !== undefined;
+  const hadAdvanced = p.dks[slot] != null;
+  delete p.keymap[slot];
   rmSave(store);
   RM.source = null;
-  remapRefresh();
+  refreshKeysUI();
+  if (hadAdvanced && !hadRemap) {
+    remapNote("this key has an Advanced binding; clear it in the Advanced tab", "warn");
+  }
 }
 function refreshProfiles() {
   // profiles only initialize once a keyboard is connected — before
@@ -1622,7 +2423,8 @@ function refreshProfiles() {
     const b = document.createElement("button");
     b.className = "tab" + (store && i === store.current ? " sel" : "");
     const n = store ? Object.keys(store.profiles[i].keymap).length : 0;
-    b.innerHTML = `Profile ${i + 1}<span class="n">${n} remap${n === 1 ? "" : "s"}</span>`;
+    const a = store ? Object.keys(store.profiles[i].dks).length : 0;
+    b.innerHTML = `Profile ${i + 1}<span class="n">${n} remap${n === 1 ? "" : "s"} · ${a} adv</span>`;
     b.onclick = () => profileSelect(i);
     ps.appendChild(b);
   }
@@ -1632,16 +2434,23 @@ function refreshProfiles() {
   }
   const p = store.profiles[store.current];
   const nRemaps = Object.keys(p.keymap).length;
+  const nAdvanced = Object.keys(p.dks).length;
   const light = p.light
     ? `${p.light.mode} b${p.light.b} s${p.light.s} ${p.light.fg}${p.light.fc ? " ·fc" : ""}`
     : "(no light stored yet)";
-  $("prof-summary").textContent = `${nRemaps} remap(s) · ${light}`;
+  $("prof-summary").textContent = `${nRemaps} remap(s) · ${nAdvanced} Advanced · ${light}`;
 }
 function profileSelect(i) {
   const s = rmLoad();
   s.current = i;
   rmSave(s);
   RM.source = null;
+  ADVANCED.slot = null;
+  ADVANCED.draft = null;
+  ADVANCED.target = null;
+  ADVANCED.pickerOpen = false;
+  ADVANCED.uploaded = {};
+  $("prof-note").textContent = "";
   // load the profile's stored light into the preview and the board.
   // The device has ONE light register — the profile's light is
   // XML-side state; the board follows the selection, like every
@@ -1658,7 +2467,7 @@ function profileSelect(i) {
   _sync0();
   if (dev) commitCurrent();
   refreshProfiles();
-  remapRefresh();
+  refreshKeysUI();
 }
 function profileExport() {
   const blob = new Blob([JSON.stringify(rmLoad(), null, 2)], { type: "application/json" });
@@ -1680,6 +2489,13 @@ async function profileImport(file) {
       for (let i = 0; i < 3; i++) {
         if (!s.profiles[i]) continue;
         store.profiles[i].keymap = { ...store.profiles[i].keymap, ...(s.profiles[i].keymap ?? {}) };
+        const incomingDks = s.profiles[i].dks;
+        if (incomingDks && typeof incomingDks === "object" && !Array.isArray(incomingDks)) {
+          for (const [slot, binding] of Object.entries(incomingDks)) {
+            if (binding && typeof binding === "object") store.profiles[i].dks[slot] = binding;
+            delete store.profiles[i].keymap[slot]; // DKS wins over a remap on the same key
+          }
+        }
         if (s.profiles[i].light) store.profiles[i].light = s.profiles[i].light;
       }
       if (Number.isInteger(s.current)) store.current = Math.min(2, Math.max(0, s.current));
@@ -1701,12 +2517,18 @@ async function profileImport(file) {
       }
       store = rmLoad();
       store.profiles[store.current].keymap = { ...store.profiles[store.current].keymap, ...over };
+      for (const slot of Object.keys(over)) delete store.profiles[store.current].dks[slot];
     } else {
       throw new Error("unrecognized file — want our JSON export or the app's Profile XML");
     }
     rmSave(store);
+    ADVANCED.slot = null;
+    ADVANCED.draft = null;
+    ADVANCED.target = null;
+    ADVANCED.pickerOpen = false;
+    ADVANCED.uploaded = {};
     refreshProfiles();
-    remapRefresh();
+    refreshKeysUI();
     remapNote(`imported ${file.name}`, "ok");
   } catch (e) {
     remapNote(`import failed: ${e.message}`, "warn");
@@ -1870,64 +2692,597 @@ function remapRefresh() {
     staged.appendChild(e);
   }
 }
-async function remapUpload() {
-  const store = rmLoad();
-  const over = store.profiles[store.current].keymap;
-  if (!dev) { remapNote("connect the keyboard first", "warn"); return; }
-  const map = applyRemaps(stockMap(), over);
-  await remapSend(map, `uploaded ${Object.keys(over).length} remap(s) — board updated`, over);
+
+// ---- Advanced (Senior Keys) UI ----
+function advancedModeName(mode) {
+  return mode === 1 ? "DKS" : mode === 2 ? "MT" : mode === 3 ? "TGL" : `mode ${mode}`;
 }
-async function remapBoardReset() {
-  // full reset: push the stock keymap AND clear the profile's staged
-  // overrides (a board reset implies a profile reset — nothing staged
-  // is left dangling as "not on the board")
-  if (!dev) { remapNote("connect the keyboard first", "warn"); return; }
-  const store = rmLoad();
-  store.profiles[store.current].keymap = {};
-  rmSave(store);
-  RM.source = null;
-  await remapSend(stockMap(), "stock keymap written to the board; this profile’s remaps cleared", {});
+function advancedNote(msg, kind) {
+  const n = $("advanced-note");
+  n.textContent = msg || "";
+  n.className = "note" + (kind ? " " + kind : "");
 }
-async function remapSend(map, okMsg, uploadedSnapshot) {
-  if (RM.busy) return;
-  RM.busy = true;
-  // hard-lock everything that could interleave: controls, caps, chips
-  document.querySelector(".rail").classList.add("locked");
-  $("effect-panel").classList.add("locked");
-  $("board").classList.add("busy");
-  $("connect").disabled = true;
-  $("remap-upload").classList.add("busy");
-  $("remap-upload").textContent = "Uploading…";
-  const unlock = () => {
-    RM.busy = false;
-    document.querySelector(".rail").classList.remove("locked");
-    $("effect-panel").classList.remove("locked");
-    $("board").classList.remove("busy");
-    $("connect").disabled = false;
-    $("remap-upload").classList.remove("busy");
-    $("remap-upload").textContent = "Upload keymap to board";
+function advancedEscape(text) {
+  return String(text).replace(/[&<>"']/g, (c) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[c]));
+}
+function advancedDefaultBinding(mode) {
+  if (mode === 2) return { mode: 2, hold: null, click: null, valueTimeMs: 150 };
+  if (mode === 3) return { mode: 3, action: null };
+  return {
+    mode: 1,
+    actions: [null, null, null, null],
+    strokes: [...ADVANCED_DEFAULT_STROKES],
+    repeat: [false, false, false, false],
   };
-  if (simulated) {
-    // no board: pretend the upload succeeded and say so
-    await new Promise((r) => setTimeout(r, 300));
-    RM.uploaded = { ...uploadedSnapshot };
-    unlock();
-    remapRefresh();
-    remapNote(okMsg + " (simulated — no board attached)", "ok");
-    $("remap-progress").hidden = true;
+}
+function advancedCloneBinding(b) {
+  if (!b) return null;
+  const mode = b.mode ?? 1;
+  if (mode === 1) {
+    return {
+      mode: 1,
+      actions: [0, 1, 2, 3].map((i) => {
+        const a = b.actions?.[i];
+        return a ? { key: a.key, mods: [...(a.mods ?? [])] } : null;
+      }),
+      strokes: [0, 1, 2, 3].map((i) => b.strokes?.[i] ?? ADVANCED_DEFAULT_STROKES[i]),
+      repeat: [0, 1, 2, 3].map((i) => !!b.repeat?.[i]),
+    };
+  }
+  if (mode === 2) {
+    return {
+      mode: 2,
+      hold: b.hold ? { key: b.hold.key, mods: [...(b.hold.mods ?? [])] } : null,
+      click: b.click ? { key: b.click.key, mods: [...(b.click.mods ?? [])] } : null,
+      valueTimeMs: b.valueTimeMs ?? 150,
+    };
+  }
+  return {
+    mode: 3,
+    action: b.action ? { key: b.action.key, mods: [...(b.action.mods ?? [])] } : null,
+  };
+}
+function advancedEditorBinding() {
+  if (ADVANCED.slot == null) return advancedDefaultBinding(ADVANCED.mode);
+  const draft = ADVANCED.draft;
+  if (draft && draft.slot === ADVANCED.slot && draft.mode === ADVANCED.mode) {
+    return advancedCloneBinding(draft.binding);
+  }
+  const store = rmLoad();
+  const b = store.profiles[store.current].dks[ADVANCED.slot];
+  if (b && (b.mode ?? 1) === ADVANCED.mode) return advancedCloneBinding(b);
+  return advancedDefaultBinding(ADVANCED.mode);
+}
+function advancedSlotLabel(slot) {
+  return KBD.keys.find((k) => k.slot === slot)?.label ?? String(slot);
+}
+function advancedPersist(binding, msg) {
+  if (ADVANCED.slot == null) return false;
+  const store = rmLoad();
+  const p = store.profiles[store.current];
+  const slot = ADVANCED.slot;
+  const next = { ...p, keymap: { ...p.keymap }, dks: { ...p.dks } };
+  if (advancedIsEmpty(binding)) {
+    // No action yet (e.g. adjusting the MT hold time before choosing the
+    // hold/click actions). Keep the in-progress values in the editor draft
+    // instead of writing an empty 0x22 slot; a stored binding whose last
+    // action was removed is still unbound.
+    delete next.dks[slot];
+    delete next.keymap[slot];
+    store.profiles[store.current] = next;
+    rmSave(store);
+    delete ADVANCED.uploaded[slot];
+    ADVANCED.draft = {
+      slot,
+      mode: binding.mode ?? ADVANCED.mode,
+      binding: advancedCloneBinding(binding),
+    };
+    refreshKeysUI();
+    if (msg) advancedNote(msg, "ok");
+    return true;
+  }
+  ADVANCED.draft = null;
+  next.dks[slot] = binding;
+  delete next.keymap[slot]; // a key carries a remap or an Advanced binding
+  store.profiles[store.current] = next;
+  try {
+    advancedCompileProfile(next);
+  } catch (e) {
+    advancedNote(e.message, "warn");
+    return false;
+  }
+  rmSave(store);
+  delete ADVANCED.uploaded[slot];
+  refreshKeysUI();
+  if (msg) advancedNote(msg, "ok");
+  return true;
+}
+function advancedSetMode(mode) {
+  if (mode === ADVANCED.mode) return;
+  if (ADVANCED.slot != null) {
+    const store = rmLoad();
+    const p = store.profiles[store.current];
+    const b = p.dks[ADVANCED.slot];
+    if (b && (b.mode ?? 1) !== mode) {
+      const old = advancedModeName(b.mode ?? 1);
+      if (!window.confirm(`Switch ${advancedSlotLabel(ADVANCED.slot)} to ${advancedModeName(mode)}? The current ${old} binding will be removed.`)) return;
+      delete p.dks[ADVANCED.slot];
+      rmSave(store);
+      delete ADVANCED.uploaded[ADVANCED.slot];
+    }
+  }
+  ADVANCED.mode = mode;
+  ADVANCED.draft = null;
+  ADVANCED.target = null;
+  ADVANCED.pickerOpen = false;
+  advancedRefresh();
+  advancedNote(`${advancedSlotLabel(ADVANCED.slot)} mode: ${advancedModeName(mode)}`);
+}
+function advancedCapClick(slot) {
+  if (RM.busy || !connected) return;
+  if (slot === FN_SLOT) {
+    advancedNote("Fn is a firmware marker — not an Advanced trigger", "warn");
     return;
   }
+  ADVANCED.slot = slot;
+  const store = rmLoad();
+  const b = store.profiles[store.current].dks[slot];
+  ADVANCED.mode = b?.mode ?? 1;
+  ADVANCED.draft = null;
+  ADVANCED.target = null;
+  ADVANCED.pickerOpen = false;
+  advancedNote("");
+  advancedRefresh();
+}
+function refreshKeysUI() {
+  remapRefresh();
+  advancedRefresh();
+}
+function advancedRefresh() {
+  const store = rmLoad();
+  const p = store.profiles[store.current];
+  for (const b of document.querySelectorAll("#advanced-modes .dir")) {
+    b.classList.toggle("sel", Number(b.dataset.advancedMode) === ADVANCED.mode);
+  }
+  for (const k of KBD.keys) {
+    const el = keyEl.get(k.slot);
+    if (!el) continue;
+    el.classList.remove("advanced", "advanced-sel", "advanced-uploaded");
+    const b = p.dks[k.slot];
+    if (b) {
+      el.classList.add("advanced");
+      if (ADVANCED.uploaded[k.slot] === advancedSerializeBinding(b)) el.classList.add("advanced-uploaded");
+    }
+    if (keyMode === "advanced" && ADVANCED.slot === k.slot) el.classList.add("advanced-sel");
+  }
+  if (!connected) {
+    $("advanced-sel-label").textContent = "connect a keyboard to edit Advanced keys";
+    $("advanced-form").innerHTML = "";
+    $("advanced-picker").hidden = true;
+    $("advanced-preview").textContent = "connect a keyboard to see the behavior";
+    $("advanced-staged").textContent = "connect a keyboard to load bindings";
+    $("advanced-remove").disabled = true;
+    $("advanced-clear").disabled = true;
+    $("advanced-upload").disabled = true;
+    return;
+  }
+  $("advanced-upload").disabled = false;
+  const sel = ADVANCED.slot != null ? advancedSlotLabel(ADVANCED.slot) : null;
+  $("advanced-sel-label").textContent = sel
+    ? `${sel} — choose a mode and bind actions`
+    : "click a key on the board";
+  const hasBinding = ADVANCED.slot != null && p.dks[ADVANCED.slot] != null;
+  $("advanced-remove").disabled = !hasBinding;
+  $("advanced-clear").disabled = Object.keys(p.dks).length === 0;
+  advancedRenderForm();
+  advancedRenderPreview();
+  advancedRenderStaged(store);
+}
+function advancedOpenPicker(target) {
+  ADVANCED.target = target;
+  ADVANCED.pickerOpen = true;
+  const binding = advancedEditorBinding();
+  const action = target.startsWith("stage")
+    ? binding.actions?.[Number(target.slice(5))]
+    : target === "hold" ? binding.hold
+    : target === "click" ? binding.click
+    : binding.action;
+  ADVANCED.pendingMods = action?.mods ? [...action.mods] : [];
+  advancedRenderForm();
+}
+function advancedClosePicker() {
+  ADVANCED.target = null;
+  ADVANCED.pickerOpen = false;
+  advancedRenderForm();
+}
+function advancedAssignAction(target, action) {
+  const binding = advancedEditorBinding();
+  let label;
+  if (target.startsWith("stage")) {
+    const i = Number(target.slice(5));
+    binding.actions[i] = action;
+    label = `DKS ${"ABCD"[i]}`;
+  } else if (target === "hold") {
+    binding.hold = action;
+    label = "MT hold";
+  } else if (target === "click") {
+    binding.click = action;
+    label = "MT click";
+  } else {
+    binding.action = action;
+    label = "TGL action";
+  }
+  ADVANCED.pickerOpen = false;
+  ADVANCED.target = null;
+  const name = action ? advancedActionLabel(action) : "none";
+  advancedPersist(binding, `${label} = ${name}`);
+}
+function advancedActionRow(labelText, action, target) {
+  const row = document.createElement("div");
+  row.className = "row";
+  const label = document.createElement("label");
+  label.textContent = labelText;
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "target";
+  btn.textContent = action ? advancedActionLabel(action) : "— (set)";
+  btn.onclick = () => advancedOpenPicker(target);
+  row.append(label, btn);
+  return row;
+}
+function advancedRenderForm() {
+  const box = $("advanced-form");
+  box.innerHTML = "";
+  if (ADVANCED.slot == null) {
+    box.innerHTML = '<div class="note">click a key on the board to edit its Advanced binding</div>';
+    return;
+  }
+  const binding = advancedEditorBinding();
+  if (ADVANCED.mode === 1) {
+    for (let i = 0; i < 4; i++) {
+      const card = document.createElement("div");
+      card.className = "advanced-stage";
+      const head = document.createElement("div");
+      head.className = "head";
+      const title = document.createElement("b");
+      title.textContent = `${"ABCD"[i]} · ${ADVANCED_POLE_NAMES[i]}`;
+      const act = document.createElement("button");
+      act.type = "button";
+      act.className = "target";
+      act.textContent = binding.actions[i] ? advancedActionLabel(binding.actions[i]) : "— (set)";
+      act.onclick = () => advancedOpenPicker(`stage${i}`);
+      const toggle = document.createElement("span");
+      toggle.className = "toggle" + (binding.repeat[i] ? " on" : "");
+      toggle.setAttribute("role", "switch");
+      toggle.setAttribute("aria-checked", String(binding.repeat[i]));
+      const canHold = !!binding.actions[i] && i < 3;
+      if (!canHold) {
+        toggle.classList.add("off");
+        toggle.title = i === 3 ? "Full release has no next event" : "bind an action first";
+        toggle.style.opacity = "0.45";
+        toggle.style.pointerEvents = "none";
+      } else {
+        toggle.title = "Hold/repeat while held";
+        toggle.onclick = () => {
+          binding.repeat[i] = !binding.repeat[i];
+          advancedPersist(binding, `${"ABCD"[i]} ${binding.repeat[i] ? "hold" : "tap"}`);
+        };
+      }
+      head.append(title, act, toggle);
+      const meta = document.createElement("div");
+      meta.className = "meta";
+      const depth = document.createElement("input");
+      depth.type = "number";
+      depth.min = "0";
+      depth.max = "255";
+      depth.className = "depth";
+      depth.value = String(binding.strokes[i]);
+      depth.title = "trigger point (0.1 mm units)";
+      depth.onchange = () => {
+        const n = Number(depth.value);
+        if (!Number.isInteger(n) || n < 0 || n > 255) {
+          advancedNote("trigger point must be 0..255 (0.1 mm)", "warn");
+          depth.value = String(binding.strokes[i]);
+          return;
+        }
+        binding.strokes[i] = n;
+        if (binding.strokes[0] > binding.strokes[1] || binding.strokes[3] > binding.strokes[2]) {
+          advancedNote("trigger points must satisfy v1<=v2 and v4<=v3", "warn");
+          return;
+        }
+        advancedPersist(binding, `${"ABCD"[i]} depth ${(n / 10).toFixed(1)} mm`);
+      };
+      meta.append(document.createTextNode("depth "), depth, document.createTextNode(" (0.1 mm)"));
+      card.append(head, meta);
+      box.appendChild(card);
+    }
+  } else if (ADVANCED.mode === 2) {
+    box.appendChild(advancedActionRow("Hold action", binding.hold, "hold"));
+    box.appendChild(advancedActionRow("Click action", binding.click, "click"));
+    const row = document.createElement("div");
+    row.className = "row";
+    const label = document.createElement("label");
+    label.textContent = "Hold time";
+    const time = document.createElement("input");
+    time.type = "number";
+    time.min = "0";
+    time.max = "2550";
+    time.step = "10";
+    time.className = "depth";
+    time.value = String(binding.valueTimeMs ?? 150);
+    time.onchange = () => {
+      const n = Number(time.value);
+      if (!Number.isInteger(n) || n < 0 || n > 2550) {
+        advancedNote("hold time must be 0..2550 ms", "warn");
+        time.value = String(binding.valueTimeMs ?? 150);
+        return;
+      }
+      binding.valueTimeMs = n;
+      advancedPersist(binding, `MT hold time ${n} ms (wire ${Math.floor(n / 10)})`);
+    };
+    const note = document.createElement("span");
+    note.className = "meta";
+    note.textContent = `wire ${Math.floor((binding.valueTimeMs ?? 150) / 10)}`;
+    row.append(label, time, note);
+    box.appendChild(row);
+    const hint = document.createElement("div");
+    hint.className = "note";
+    hint.textContent = "short press → click action; hold past the time → hold action (held/repeats).";
+    box.appendChild(hint);
+  } else {
+    box.appendChild(advancedActionRow("Action", binding.action, "action"));
+    const hint = document.createElement("div");
+    hint.className = "note";
+    hint.textContent = "each trigger tap toggles the action on/off; the SDK status field is not in the 0x22 payload.";
+    box.appendChild(hint);
+  }
+  advancedRenderPicker(binding);
+}
+function advancedRenderPicker(binding) {
+  const box = $("advanced-picker");
+  if (!ADVANCED.pickerOpen || ADVANCED.target == null) {
+    box.hidden = true;
+    box.innerHTML = "";
+    return;
+  }
+  box.hidden = false;
+  box.innerHTML = "";
+  const which = ADVANCED.target.startsWith("stage")
+    ? `DKS ${"ABCD"[Number(ADVANCED.target.slice(5))]}`
+    : ADVANCED.target === "hold" ? "MT hold"
+    : ADVANCED.target === "click" ? "MT click" : "TGL action";
+  const head = document.createElement("div");
+  head.className = "grp";
+  head.textContent = `Set ${which} — one key + up to 2 modifiers`;
+  box.appendChild(head);
+
+  const mods = document.createElement("div");
+  mods.className = "targets";
+  for (const [usage, name] of Object.entries({
+    0xe0: "LCtrl", 0xe1: "LShift", 0xe2: "LAlt", 0xe3: "LGui",
+    0xe4: "RCtrl", 0xe5: "RShift", 0xe6: "RAlt", 0xe7: "RGui",
+  })) {
+    const u = Number(usage);
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "dir" + (ADVANCED.pendingMods.includes(u) ? " sel" : "");
+    b.textContent = name;
+    b.onclick = () => {
+      if (ADVANCED.pendingMods.includes(u)) {
+        ADVANCED.pendingMods = ADVANCED.pendingMods.filter((m) => m !== u);
+      } else if (ADVANCED.pendingMods.length >= 2) {
+        advancedNote("at most 2 modifiers per action", "warn");
+        return;
+      } else {
+        ADVANCED.pendingMods.push(u);
+      }
+      advancedRenderPicker(binding);
+    };
+    mods.appendChild(b);
+  }
+  box.appendChild(mods);
+
+  for (const [group, codes] of ADVANCED_KEY_GROUPS) {
+    const g = document.createElement("div");
+    g.className = "grp";
+    g.textContent = group;
+    const t = document.createElement("div");
+    t.className = "targets";
+    for (const code of codes) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "target";
+      b.textContent = REMAP_NAMES[code] ?? `0x${code.toString(16)}`;
+      b.onclick = () => advancedAssignAction(ADVANCED.target, {
+        key: code,
+        mods: [...new Set(ADVANCED.pendingMods)].sort((x, y) => x - y),
+      });
+      t.appendChild(b);
+    }
+    box.appendChild(g);
+    box.appendChild(t);
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "actions";
+  const none = document.createElement("button");
+  none.type = "button";
+  none.className = "target";
+  none.textContent = "None";
+  none.onclick = () => advancedAssignAction(ADVANCED.target, null);
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "target";
+  close.textContent = "Close";
+  close.onclick = advancedClosePicker;
+  actions.append(none, close);
+  box.appendChild(actions);
+  const hint = document.createElement("div");
+  hint.className = "note";
+  hint.textContent = "Two normal keys (W+A) are not representable; use one key plus modifiers.";
+  box.appendChild(hint);
+}
+function advancedRenderPreview() {
+  const box = $("advanced-preview");
+  if (ADVANCED.slot == null) {
+    box.textContent = "select a key to see what the OS will receive";
+    return;
+  }
+  const store = rmLoad();
+  const binding = store.profiles[store.current].dks[ADVANCED.slot];
+  if (!binding || advancedIsEmpty(binding)) {
+    box.textContent = "no actions bound yet — add one and the expected behavior appears here";
+    return;
+  }
+  let report;
+  try {
+    report = advancedExplain(binding);
+  } catch (e) {
+    box.innerHTML = `<span class="warn">⚠ ${advancedEscape(e.message)}</span>`;
+    return;
+  }
+  let html = `<div>${advancedEscape(report.summary)}</div>`;
+  if (report.mode === 1) {
+    html += `<div>${report.osSequence.map((s, i) => `${i + 1}: ${advancedEscape(s)}`).join(" · ")}</div>`;
+    if (report.typedSequence) {
+      html += `<div>typed: ${report.typedSequence.map((s, i) => `${i + 1}: ${advancedEscape(s)}`).join(" · ")}</div>`;
+    }
+    for (const h of report.holds) {
+      const mark = h.autorepeat === "possible" ? "↻ repeat possible" : "no repeat";
+      html += `<div>${advancedEscape(h.slot)} ${advancedEscape(h.label)}: ${mark} (${advancedEscape(h.reason)})</div>`;
+    }
+  } else if (report.branches) {
+    for (const br of report.branches) {
+      html += `<div>${advancedEscape(br.when)} → ${advancedEscape(br.action)} · ${br.kind} · repeat ${br.autorepeat}</div>`;
+    }
+  }
+  for (const w of report.warnings) {
+    html += `<div class="warn">⚠ ${advancedEscape(w.message)}${w.fix ? ` — ${advancedEscape(w.fix)}` : ""}</div>`;
+  }
+  for (const c of report.caveats ?? []) {
+    html += `<div class="meta">${advancedEscape(c)}</div>`;
+  }
+  box.innerHTML = html;
+}
+function advancedRenderStaged(store) {
+  const box = $("advanced-staged");
+  box.innerHTML = "";
+  const entries = Object.entries(store.profiles[store.current].dks)
+    .map(([slot, b]) => [Number(slot), b])
+    .sort((a, b) => a[0] - b[0]);
+  if (!entries.length) {
+    box.textContent = "(none)";
+    return;
+  }
+  for (const [slot, binding] of entries) {
+    const e = document.createElement("div");
+    e.className = "entry";
+    const x = document.createElement("button");
+    x.type = "button";
+    x.className = "x";
+    x.textContent = "×";
+    x.onclick = () => {
+      ADVANCED.slot = slot;
+      ADVANCED.mode = binding.mode ?? 1;
+      advancedRemove();
+    };
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "target";
+    b.textContent = `${advancedSlotLabel(slot)} · ${advancedOneLine(binding)}`;
+    b.onclick = () => {
+      ADVANCED.slot = slot;
+      ADVANCED.mode = binding.mode ?? 1;
+      ADVANCED.target = null;
+      ADVANCED.pickerOpen = false;
+      advancedRefresh();
+    };
+    e.append(x, b);
+    box.appendChild(e);
+  }
+}
+function advancedRemove() {
+  if (ADVANCED.slot == null) return;
+  const store = rmLoad();
+  const p = store.profiles[store.current];
+  if (!p.dks[ADVANCED.slot]) return;
+  delete p.dks[ADVANCED.slot];
+  rmSave(store);
+  delete ADVANCED.uploaded[ADVANCED.slot];
+  ADVANCED.draft = null;
+  ADVANCED.target = null;
+  ADVANCED.pickerOpen = false;
+  advancedRefresh();
+  advancedNote(`${advancedSlotLabel(ADVANCED.slot)} binding removed`, "ok");
+}
+function advancedClear() {
+  const store = rmLoad();
+  const p = store.profiles[store.current];
+  const n = Object.keys(p.dks).length;
+  if (!n) return;
+  if (!window.confirm(`Remove all ${n} Advanced binding(s) from this profile? (Board unchanged until upload.)`)) return;
+  p.dks = {};
+  rmSave(store);
+  ADVANCED.uploaded = {};
+  ADVANCED.draft = null;
+  ADVANCED.target = null;
+  ADVANCED.pickerOpen = false;
+  advancedRefresh();
+  advancedNote(`cleared ${n} binding(s); upload to apply`, "ok");
+}
+document.querySelectorAll("#advanced-modes .dir").forEach((b) => {
+  b.addEventListener("click", () => advancedSetMode(Number(b.dataset.advancedMode)));
+});
+$("advanced-remove").addEventListener("click", advancedRemove);
+$("advanced-clear").addEventListener("click", advancedClear);
+
+function uploadUi(kind) {
+  if (kind === "advanced") {
+    return {
+      btn: $("advanced-upload"), prog: $("advanced-progress"), note: advancedNote,
+      idle: "Upload keymap + Advanced keys", busy: "Uploading…",
+    };
+  }
+  return {
+    btn: $("remap-upload"), prog: $("remap-progress"), note: remapNote,
+    idle: "Upload keymap + Advanced keys", busy: "Uploading…",
+  };
+}
+function advancedSnapshot(dks) {
+  const out = {};
+  for (const [slot, b] of Object.entries(dks ?? {})) out[slot] = advancedSerializeBinding(b);
+  return out;
+}
+/** Pure Download-sequence builder: 20 keymap + 50 macro + 40 store
+ *  frames, with each used 0x22 slot sent inline before the keymap
+ *  packet carrying its `17 <idx>` entry. */
+function buildDownloadFrames(map, slots) {
   const frames = [];
+  const used = new Set();
   const push = (cmd, seg, pkt, len, chunk) => {
     const p = new Uint8Array(64);
     p[0] = 1; p[1] = cmd; p[2] = seg; p[4] = pkt; p[5] = len;
     p.set(chunk, 6);
     frames.push({ f: p, pace: cmd === 0x18 ? 400 : 100 });
   };
-  for (const [seg, buf] of [[0, map], [2, stockMap()]]) {
-    for (let off = 0, pkt = 0; off < buf.length; off += 56, pkt++) {
-      push(0x18, seg, pkt, Math.min(56, buf.length - off), buf.subarray(off, off + 56));
+  for (let off = 0, pkt = 0; off < map.length; off += 56, pkt++) {
+    const end = Math.min(off + 56, map.length);
+    for (let e = off; e < end; e += 4) {
+      if (map[e] !== 0x17) continue;
+      const idx = map[e + 1];
+      const payload = slots[idx];
+      if (!payload) throw new Error(`keymap slot ${e / 4} references Advanced store ${idx}, but no payload was supplied`);
+      push(0x22, idx, 0, 50, payload);
+      used.add(idx);
     }
+    push(0x18, 0, pkt, end - off, map.subarray(off, end));
+  }
+  const stock = stockMap();
+  for (let off = 0, pkt = 0; off < stock.length; off += 56, pkt++) {
+    const end = Math.min(off + 56, stock.length);
+    push(0x18, 2, pkt, end - off, stock.subarray(off, end));
   }
   for (let seg = 0; seg < 10; seg++) {
     const z = new Uint8Array(256);
@@ -1935,11 +3290,83 @@ async function remapSend(map, okMsg, uploadedSnapshot) {
       push(0x19, seg, pkt, Math.min(58, 256 - off), z.subarray(off, off + 58));
     }
   }
-  for (let pkt = 0; pkt < 40; pkt++) push(0x22, pkt, 0, 50, new Uint8Array(50));
-  const prog = $("remap-progress");
-  prog.hidden = false;
-  prog.style.width = "0";
-  remapNote("uploading 0% — do NOT unplug the keyboard mid-upload", "warn");
+  for (let idx = 0; idx < 40; idx++) {
+    if (!used.has(idx)) push(0x22, idx, 0, 50, new Uint8Array(50));
+  }
+  return frames;
+}
+async function uploadProfileKeys(ui, okMsgOverride) {
+  const store = rmLoad();
+  const p = store.profiles[store.current];
+  let compiled;
+  try {
+    compiled = advancedCompileProfile(p);
+  } catch (e) {
+    ui.note(`compile failed: ${e.message}`, "warn");
+    return;
+  }
+  let frames;
+  try {
+    frames = buildDownloadFrames(compiled.map, compiled.slots);
+  } catch (e) {
+    ui.note(e.message, "warn");
+    return;
+  }
+  if (!dev) { ui.note("connect the keyboard first", "warn"); return; }
+  const nRemaps = Object.keys(p.keymap).length;
+  const nBindings = Object.keys(p.dks).length;
+  await remapSend(frames, ui, {
+    okMsg: okMsgOverride ?? `uploaded ${nRemaps} remap(s) + ${nBindings} Advanced binding(s) — board updated`,
+    remapSnapshot: p.keymap,
+    advancedSnapshot: advancedSnapshot(p.dks),
+  });
+}
+async function remapUpload() { await uploadProfileKeys(uploadUi("remap")); }
+async function advancedUpload() { await uploadProfileKeys(uploadUi("advanced")); }
+async function remapBoardReset() {
+  // full reset: push the stock keymap AND clear the profile's staged
+  // remaps + Advanced bindings (a board reset implies a profile reset).
+  if (!dev) { remapNote("connect the keyboard first", "warn"); return; }
+  const store = rmLoad();
+  store.profiles[store.current].keymap = {};
+  store.profiles[store.current].dks = {};
+  rmSave(store);
+  RM.source = null;
+  ADVANCED.uploaded = {};
+  await uploadProfileKeys(uploadUi("remap"), "stock keymap + zero Advanced store written; this profile’s remaps and bindings cleared");
+}
+async function remapSend(frames, ui, { okMsg, remapSnapshot, advancedSnapshot: advSnapshot }) {
+  if (RM.busy) return;
+  RM.busy = true;
+  // hard-lock everything that could interleave: controls, caps, chips
+  document.querySelector(".rail").classList.add("locked");
+  $("effect-panel").classList.add("locked");
+  $("board").classList.add("busy");
+  $("connect").disabled = true;
+  ui.btn.classList.add("busy");
+  ui.btn.textContent = ui.busy;
+  const unlock = () => {
+    RM.busy = false;
+    document.querySelector(".rail").classList.remove("locked");
+    $("effect-panel").classList.remove("locked");
+    $("board").classList.remove("busy");
+    $("connect").disabled = false;
+    ui.btn.classList.remove("busy");
+    ui.btn.textContent = ui.idle;
+  };
+  if (simulated) {
+    await new Promise((r) => setTimeout(r, 300));
+    RM.uploaded = { ...remapSnapshot };
+    ADVANCED.uploaded = { ...advSnapshot };
+    unlock();
+    refreshKeysUI();
+    ui.note(okMsg + " (simulated — no board attached)", "ok");
+    ui.prog.hidden = true;
+    return;
+  }
+  ui.prog.hidden = false;
+  ui.prog.style.width = "0";
+  ui.note("uploading 0% — do NOT unplug the keyboard mid-upload", "warn");
   let done = 0;
   sendQueue = sendQueue.then(async () => {
     for (const { f, pace } of frames) {
@@ -1949,30 +3376,32 @@ async function remapSend(map, okMsg, uploadedSnapshot) {
       catch { await dev.sendReport(outReport.reportId, new Uint8Array(f)); }
       await new Promise((r) => setTimeout(r, pace));
       done++;
-      prog.style.width = (done / frames.length * 100) + "%";
-      remapNote(`uploading ${Math.round(done / frames.length * 100)}% — do NOT unplug the keyboard mid-upload`, "warn");
+      ui.prog.style.width = (done / frames.length * 100) + "%";
+      ui.note(`uploading ${Math.round(done / frames.length * 100)}% — do NOT unplug the keyboard mid-upload`, "warn");
     }
   }).then(() => {
-    RM.uploaded = { ...uploadedSnapshot };
+    RM.uploaded = { ...remapSnapshot };
+    ADVANCED.uploaded = { ...advSnapshot };
     unlock();
-    remapRefresh();
-    remapNote(okMsg, "ok");
-    prog.hidden = true;
+    refreshKeysUI();
+    ui.note(okMsg, "ok");
+    ui.prog.hidden = true;
   }).catch((e) => {
     unlock();
-    remapNote(e.message, "warn");
-    prog.hidden = true;
+    ui.note(e.message, "warn");
+    ui.prog.hidden = true;
   });
 }
 $("remap-upload").addEventListener("click", remapUpload);
+$("advanced-upload").addEventListener("click", advancedUpload);
 $("remap-reset-board").addEventListener("click", remapBoardReset);
 $("remap-reset-prof").addEventListener("click", () => {
   const s = rmLoad();
   s.profiles[s.current].keymap = {};
   rmSave(s);
   RM.source = null;
-  remapRefresh();
-  remapNote("this profile’s remaps cleared — board keymap unchanged", "ok");
+  refreshKeysUI();
+  remapNote("this profile’s remaps cleared — board keymap and Advanced bindings unchanged", "ok");
 });
 $("reset-lighting").addEventListener("click", () => {
   // Per-profile lighting reset: the connected-but-no-data default look.
@@ -2060,6 +3489,10 @@ function onInputReport(e) {
       if (DIRECTION_OPTS[name] && Object.values(DIRECTION_OPTS[name]).includes(d[14])) S.dir = d[14];
       S.fc = d[15] === 1;
       _sync0();
+      if (!deviceHydrated) {
+        deviceHydrated = true;
+        hydrateProfilesFromDevice();
+      }
     }
   } else if (d[0] === 0x21 && d[5] === 9) {
     // polling-rate reply (wire 0x21 sub 9): data[5]=sub, data[6]=code
@@ -2138,8 +3571,13 @@ function enterSim() {
   drawRate();
   drawDebounce();
   resetTune();
+  ADVANCED.slot = null;
+  ADVANCED.draft = null;
+  ADVANCED.target = null;
+  ADVANCED.pickerOpen = false;
+  ADVANCED.uploaded = {};
   refreshProfiles();
-  remapRefresh();
+  refreshKeysUI();
 }
 function exitSim() {
   simulated = false;
@@ -2156,7 +3594,14 @@ function exitSim() {
   drawRate();
   drawDebounce();
   resetTune();
-  remapRefresh();
+  ADVANCED.slot = null;
+  ADVANCED.draft = null;
+  ADVANCED.target = null;
+  ADVANCED.pickerOpen = false;
+  ADVANCED.uploaded = {};
+  deviceHydrated = false;
+  $("prof-note").textContent = "";
+  refreshKeysUI();
   setGate("warn", "<b>No keyboard connected.</b> Click Connect keyboard and pick the M68 HE to unlock the controls, or use Simulator mode.");
 }
 $("sim-toggle").addEventListener("click", () => { simulated ? exitSim() : enterSim(); });
@@ -2193,8 +3638,15 @@ async function connectHid() {
     btn.style.borderColor = "var(--ok)";
     connected = true;
     setGate(null);
+    deviceHydrated = false;
+    $("prof-note").textContent = "";
+    ADVANCED.slot = null;
+    ADVANCED.draft = null;
+    ADVANCED.target = null;
+    ADVANCED.pickerOpen = false;
+    ADVANCED.uploaded = {};
     refreshProfiles(); // hydrate the profile/remap state now that a board exists
-    remapRefresh();
+    refreshKeysUI();
     // connected-but-no-data defaults (user): brightness 2, speed 2,
     // polling 8K. The register readback overwrites these when it lands.
     // Sensitivity defaults to lowest and debounce to maximum once those
@@ -2227,7 +3679,10 @@ async function disconnectHid() {
   setDeviceInfo("");
   $("caption").hidden = true;
   RM.source = null; rateCode = 8; debounceCode = DEBOUNCE_MAX;
-  drawRate(); drawDebounce(); resetTune(); remapRefresh();
+  ADVANCED.slot = null; ADVANCED.draft = null; ADVANCED.target = null; ADVANCED.pickerOpen = false; ADVANCED.uploaded = {};
+  deviceHydrated = false;
+  $("prof-note").textContent = "";
+  drawRate(); drawDebounce(); resetTune(); refreshKeysUI();
   $("connect").textContent = "Connect keyboard";
   $("connect").style.borderColor = "";
   setGate("warn", "<b>Keyboard released.</b> Click Connect keyboard to re-attach (no chooser needed).");
@@ -2240,7 +3695,10 @@ if (navigator.hid) {
       setDeviceInfo("");
       $("caption").hidden = true;
       RM.source = null; rateCode = 8; debounceCode = DEBOUNCE_MAX;
-  drawRate(); drawDebounce(); resetTune(); remapRefresh();
+      ADVANCED.slot = null; ADVANCED.draft = null; ADVANCED.target = null; ADVANCED.pickerOpen = false; ADVANCED.uploaded = {};
+      deviceHydrated = false;
+      $("prof-note").textContent = "";
+  drawRate(); drawDebounce(); resetTune(); refreshKeysUI();
       $("connect").textContent = "Reconnect keyboard";
       $("connect").style.borderColor = "";
       setGate("warn", "<b>Keyboard disconnected.</b> Reconnect it and click the button.");
