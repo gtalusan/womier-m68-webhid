@@ -903,7 +903,7 @@
 
 <dialog id="mismatch-dialog" class="mismatch-dialog" aria-label="Keyboard doesn't match any profile">
   <h3>Keyboard doesn’t match any profile</h3>
-  <p>The keyboard’s registers don’t match any stored profile. No profile has been changed. Choose a profile to re-upload to the keyboard (this replaces the keyboard’s current lighting and keymap), or keep the keyboard as it is.</p>
+  <p>The keyboard’s registers don’t match any stored profile. No profile has been changed. Choose a profile to re-upload to the keyboard. This replaces the keyboard’s current lighting, keymap, macros and Advanced keys — any of those the profile doesn’t define are cleared on the board. Or keep the keyboard as it is; lighting edits then won’t be saved to a profile until you select one.</p>
   <div id="mismatch-choices" class="mismatch-choices"></div>
   <button id="mismatch-keep" type="button">Keep keyboard as is</button>
 </dialog>
@@ -2997,6 +2997,13 @@ buildKeys();
 buildModes();
 let dev = null, outReport = null, connected = false; // before boot: the hint + profile gate read them
 let deviceHydrated = false; // one register-dump hydration per connection
+let unmatchedDevice = false; // keyboard lighting matches no profile: edits must not be saved into one
+function resetHydration() {
+  deviceHydrated = false;
+  unmatchedDevice = false;
+  const d = $("mismatch-dialog");
+  if (d.open) d.close();
+}
 function profileNote(msg, kind) {
   const n = $("prof-note");
   n.textContent = msg || "";
@@ -3034,7 +3041,8 @@ function hydrateProfilesFromDevice() {
   }
   refreshProfiles();
   refreshKeysUI();
-  profileNote("Keyboard registers don’t match any stored profile — no profile was changed.", "warn");
+  unmatchedDevice = true;
+  profileNote("Keyboard registers don’t match any stored profile — no profile was changed, and lighting edits won’t be saved to a profile until you select one.", "warn");
   mismatchOpen(store);
 }
 function mismatchOpen(store) {
@@ -3051,6 +3059,8 @@ function mismatchOpen(store) {
 }
 async function mismatchUpload(i) {
   $("mismatch-dialog").close();
+  if (!dev) return;
+  unmatchedDevice = false;
   profileSelect(i); // loads the profile's light and commits it to the board
   await uploadProfileKeys({
     btn: $("remap-upload"), prog: $("remap-progress"), note: profileNote,
@@ -3239,6 +3249,7 @@ function refreshProfiles() {
   $("prof-summary").textContent = `${nRemaps} remap(s) · ${nAdvanced} Advanced · ${nMacros} macro binding(s) · ${light}`;
 }
 function profileSelect(i) {
+  unmatchedDevice = false;
   const s = rmLoad();
   s.current = i;
   rmSave(s);
@@ -5598,7 +5609,7 @@ function exitSim() {
   MACRO.bindSlot = null;
   MACRO.draft = null;
   MACRO.uploaded = {};
-  deviceHydrated = false;
+  resetHydration();
   $("prof-note").textContent = "";
   refreshKeysUI();
   setGate("warn", "<b>No keyboard connected.</b> Click Connect keyboard and pick the M68 HE to unlock the controls, or use Simulator mode.");
@@ -5637,7 +5648,7 @@ async function connectHid() {
     btn.style.borderColor = "var(--ok)";
     connected = true;
     setGate(null);
-    deviceHydrated = false;
+    resetHydration();
     $("prof-note").textContent = "";
     ADVANCED.slot = null;
     ADVANCED.draft = null;
@@ -5680,7 +5691,7 @@ async function disconnectHid() {
   RM.source = null; lastKeySlot = null; rateCode = 8; debounceCode = DEBOUNCE_MAX;
   ADVANCED.slot = null; ADVANCED.draft = null; ADVANCED.target = null; ADVANCED.pickerOpen = false; ADVANCED.uploaded = {};
   MACRO.bindSlot = null; MACRO.draft = null; MACRO.uploaded = {};
-  deviceHydrated = false;
+  resetHydration();
   $("prof-note").textContent = "";
   drawRate(); drawDebounce(); resetTune(); refreshKeysUI();
   $("connect").textContent = "Connect keyboard";
@@ -5697,7 +5708,7 @@ if (navigator.hid) {
       RM.source = null; rateCode = 8; debounceCode = DEBOUNCE_MAX;
       ADVANCED.slot = null; ADVANCED.draft = null; ADVANCED.target = null; ADVANCED.pickerOpen = false; ADVANCED.uploaded = {};
       MACRO.bindSlot = null; MACRO.draft = null; MACRO.uploaded = {};
-      deviceHydrated = false;
+      resetHydration();
       $("prof-note").textContent = "";
   drawRate(); drawDebounce(); resetTune(); refreshKeysUI();
       $("connect").textContent = "Reconnect keyboard";
@@ -5719,10 +5730,12 @@ if (!navigator.hid) {
 const _sync0 = sync;
 sync = function () {
   _sync0();
-  const store = rmLoad();
-  store.profiles[store.current].light = { mode: S.mode, b: S.b, s: S.s, fg: S.fg, bg: S.bg, dir: S.dir, fc: S.fc };
-  rmSave(store);
-  refreshProfiles();
+  if (!unmatchedDevice) {
+    const store = rmLoad();
+    store.profiles[store.current].light = { mode: S.mode, b: S.b, s: S.s, fg: S.fg, bg: S.bg, dir: S.dir, fc: S.fc };
+    rmSave(store);
+    refreshProfiles();
+  }
   if (dev) commitCurrent();
 };
 </script>
