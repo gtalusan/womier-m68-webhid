@@ -70,9 +70,9 @@ enable Pages on the repo).
   [notes/15](../notes/15-macros-plan.md).
 - **Connect-time profile matching** — on the first register readback the
   app selects the first stored profile whose light matches the keyboard.
-  If none matches, it selects Profile 1, writes the dump there, and
-  warns you, so unrelated profiles aren’t silently overwritten by the
-  next lighting change.
+  If none matches, no profile is changed and a prompt asks which
+  profile to re-upload to the keyboard (lighting + keymap), or to keep
+  the keyboard as it is.
 
 ## Protocol credits
 

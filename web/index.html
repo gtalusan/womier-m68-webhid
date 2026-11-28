@@ -359,6 +359,20 @@
     background: rgba(6, 8, 14, 0.84); backdrop-filter: blur(2px);
   }
   .rec-overlay[hidden] { display: none; }
+  .mismatch-dialog {
+    width: min(420px, 94vw); background: var(--bg-2); color: var(--fg);
+    border: 1px solid var(--warn); border-radius: 14px; padding: 18px;
+    box-shadow: 0 18px 60px rgba(0,0,0,.55);
+  }
+  .mismatch-dialog::backdrop { background: rgba(6, 8, 14, 0.84); }
+  .mismatch-dialog h3 { margin: 0 0 8px; color: var(--warn); }
+  .mismatch-dialog p { margin: 0 0 12px; font-size: 0.85rem; color: var(--fg-dim); }
+  .mismatch-choices { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+  .mismatch-dialog button {
+    width: 100%; padding: 8px; cursor: pointer; color: var(--fg);
+    background: var(--bg-3); border: 1px solid var(--frame); border-radius: 8px;
+  }
+  .mismatch-dialog button:hover { border-color: var(--accent); }
   .rec-card {
     width: min(620px, 96vw); max-height: 92vh; overflow: auto;
     background: var(--bg-2); border: 1px solid var(--frame);
@@ -886,6 +900,13 @@
     <a href="https://github.com/gtalusan/womier-m68-webhid" style="color:var(--accent)">GitHub · womier-m68-webhid</a>
   </footer>
 </div>
+
+<dialog id="mismatch-dialog" class="mismatch-dialog" aria-label="Keyboard doesn't match any profile">
+  <h3>Keyboard doesn’t match any profile</h3>
+  <p>The keyboard’s registers don’t match any stored profile. No profile has been changed. Choose a profile to re-upload to the keyboard (this replaces the keyboard’s current lighting and keymap), or keep the keyboard as it is.</p>
+  <div id="mismatch-choices" class="mismatch-choices"></div>
+  <button id="mismatch-keep" type="button">Keep keyboard as is</button>
+</dialog>
 
 <div id="rec-overlay" class="rec-overlay" hidden role="dialog" aria-modal="true" aria-label="Macro Studio">
   <div class="rec-card macro-studio">
@@ -2987,10 +3008,8 @@ function profileLightMatches(a, b) {
     a.fg === b.fg && a.bg === b.bg && a.dir === b.dir && !!a.fc === !!b.fc;
 }
 /** On the first register readback of a connection, select the stored
- *  profile whose light matches the keyboard; if none matches, fall back
- *  to Profile 1 (the user's choice) and say that it was overwritten.
- *  This stops the next light edit from writing the device dump into
- *  whichever profile happened to be selected last. */
+ *  profile whose light matches the keyboard; if none matches, leave every
+ *  profile untouched and ask which one to re-upload to the keyboard. */
 function hydrateProfilesFromDevice() {
   if (simulated) return;
   const store = rmLoad();
@@ -3013,13 +3032,32 @@ function hydrateProfilesFromDevice() {
     profileNote(`Profile ${idx + 1} matches the keyboard’s current lighting.`, "");
     return;
   }
-  store.current = 0;
-  store.profiles[0].light = { ...dump };
-  rmSave(store);
   refreshProfiles();
   refreshKeysUI();
-  profileNote("Keyboard state didn’t match a stored profile — Profile 1 was set to the keyboard state.", "warn");
+  profileNote("Keyboard registers don’t match any stored profile — no profile was changed.", "warn");
+  mismatchOpen(store);
 }
+function mismatchOpen(store) {
+  const box = $("mismatch-choices");
+  box.innerHTML = "";
+  store.profiles.forEach((p, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = `Upload Profile ${i + 1} to keyboard`;
+    b.onclick = () => mismatchUpload(i);
+    box.appendChild(b);
+  });
+  $("mismatch-dialog").showModal();
+}
+async function mismatchUpload(i) {
+  $("mismatch-dialog").close();
+  profileSelect(i); // loads the profile's light and commits it to the board
+  await uploadProfileKeys({
+    btn: $("remap-upload"), prog: $("remap-progress"), note: profileNote,
+    idle: "Upload keymap + macros + Advanced keys", busy: "Uploading…",
+  });
+}
+$("mismatch-keep").addEventListener("click", () => $("mismatch-dialog").close());
 $("board").classList.add("remap"); // remap is always on; the rail lock gates it
 refreshProfiles();
 refreshKeysUI();
